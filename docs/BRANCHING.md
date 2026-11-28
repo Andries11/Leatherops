@@ -1,7 +1,7 @@
 # Branching and versioning
 
 ```
-feat/x    \--o--o--/   fix/y \--o--/    each change: its own branch, PR into dev (reviewed, merged by the owner)
+12-feat-x \--o--o--/  15-fix-y \--o--/   each ticket: its own branch, PR into dev (reviewed, merged by the owner)
 dev      o--o----------o--o------o--S--o--o--o--S   integration branch (the PRs land here)
                 \        ^  \        ^
 master   o-------R1------+---R2------+        ONE commit per released version, tagged v0.2.0, v0.3.0, ...
@@ -10,7 +10,8 @@ master   o-------R1------+---R2------+        ONE commit per released version, t
 
 - **`master`** = the last known-good snapshot. Nothing is committed to it directly, only squash-merged releases.
 - **`dev`** = the reviewed integration branch. Changes reach it only through pull requests. CI runs on every push and produces a downloadable installer.
-- **Feature branches** = one per change, cut from `dev`, named after the main change (`feat/...`, `fix/...`, `chore/...`). Each gets a PR into `dev` that
+- **Tickets** = every change starts as a GitHub issue. Problems found along the way are logged as new issues, not fixed silently; the owner decides what to action.
+- **Feature branches** = one per ticket, cut from `dev`, named `<issue#>-<main-change>` (e.g. `12-fix-discount-rounding`). Each gets a PR into `dev` (`Closes #12`) that
   the owner reviews and merges, so every change is tracked, reviewable and revertable on its own.
 - **Every released version is exactly one commit on `master`**, tagged `vX.Y.Z`, with its own installer on the GitHub Releases page
   and its own entry in `CHANGELOG.md`.
@@ -20,13 +21,13 @@ Version numbers: **patch** = fix (0.2.1), **minor** = new feature (0.3.0), **maj
 ## Day-to-day change flow
 
 ```bash
-git fetch origin && git checkout -b fix/discount-rounding origin/dev     # name the branch after the change
+git fetch origin && git checkout -b 12-fix-discount-rounding origin/dev  # issue number + the change
 # ...work, commit...
 npm run typecheck && npm test
-git push -u origin fix/discount-rounding                                 # then open a PR with base = dev
+git push -u origin 12-fix-discount-rounding                              # then open a PR with base = dev, body ends 'Closes #12'
 ```
 The PR runs the full CI (type-check, audit, tests, e2e on Windows). The owner reviews and merges it into `dev`. AI assistants never merge PRs (see `CLAUDE.md`).
-Use `git log --merges dev` or the closed-PR list to see which change brought what in.
+Closing the PR closes the issue, so the closed-issue list is a readable history of what changed and why.
 
 ## Releasing (needs only a browser and the Actions tab)
 
