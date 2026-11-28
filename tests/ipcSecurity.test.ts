@@ -44,6 +44,11 @@ describe('R1/R2 SenderGuard: only the app window and its trusted local main fram
     ['about:blank', event({ frame: { url: 'about:blank', parent: null } })],
     ['a data: URL', event({ frame: { url: 'data:text/html,<script>1</script>', parent: null } })],
     ['an unparseable URL', event({ frame: { url: 'not a url', parent: null } })],
+    // PR #10 review: trust EXACTLY the app page. Only the normal empty-host form file:///... is allowed.
+    ['the app page via file://localhost/... (a host form of the same file)', event({ frame: { url: APP_URL.replace('file:///', 'file://localhost/'), parent: null } })],
+    ['the app page via an uppercase LOCALHOST host', event({ frame: { url: APP_URL.replace('file:///', 'file://LOCALHOST/'), parent: null } })],
+    ['the app page written with a single slash (file:/...)', event({ frame: { url: APP_URL.replace('file:///', 'file:/'), parent: null } })],
+    ['the same path on another host (file://server/...)', event({ frame: { url: APP_URL.replace('file:///', 'file://server/'), parent: null } })],
   ])('rejects %s', (_name, ev) => { expect(guard.isTrusted(ev)).toBe(false); });
 
   it('rejects everything once the window is destroyed or does not exist (R2)', () => {
@@ -73,6 +78,52 @@ describe('R3 explicit allowlist of service methods', () => {
     for (const [service, methods] of Object.entries(IPC_ALLOWLIST)) {
       expect(Object.keys(app.ipcServices), `service ${service}`).toContain(service);
       for (const m of methods) expect(typeof (app.ipcServices[service] as Record<string, unknown>)[m], `${service}.${m}`).toBe('function');
+    }
+  });
+});
+
+describe('R3 (PR #10 review) the resolved method must be a real class method: no getters run, no shadowing, no Object.prototype', () => {
+  let getterRuns = 0;
+  class Base { inherited(): string { return 'from base'; } }
+  class Svc extends Base {
+    private readonly secret = 'internal';
+    plain(): string { return `ok:${this.secret}`; }                          // normal class method; `this` must be the service
+    get viaGetter(): () => string { getterRuns++; return () => 'getter result'; } // accessor
+    shadowed(): string { return 'real'; }
+  }
+  const make = (service: object, allow: string[]) => new IpcRouter({ Svc: service }, { Svc: allow }, new Logger(null));
+  const UNKNOWN = { ok: false, message: 'Unknown operation.' };
+
+  it('an ordinary allowlisted class method runs with this = the service', async () => {
+    expect(await make(new Svc(), ['plain']).dispatch('Svc', 'plain', [])).toEqual({ ok: true, value: 'ok:internal' });
+  });
+  it('a method inherited from a base CLASS is allowed (services may use inheritance)', async () => {
+    expect(await make(new Svc(), ['inherited']).dispatch('Svc', 'inherited', [])).toEqual({ ok: true, value: 'from base' });
+  });
+  it('an allowlisted name that is a GETTER is refused and the getter is never executed', async () => {
+    getterRuns = 0;
+    expect(await make(new Svc(), ['viaGetter']).dispatch('Svc', 'viaGetter', [])).toEqual(UNKNOWN);
+    expect(getterRuns).toBe(0);
+  });
+  it('an instance property that SHADOWS an allowlisted class method is refused (the shadow is not called)', async () => {
+    const svc = new Svc();
+    let evilRuns = 0;
+    (svc as unknown as Record<string, unknown>).shadowed = () => { evilRuns++; return 'evil'; };
+    expect(await make(svc, ['shadowed']).dispatch('Svc', 'shadowed', [])).toEqual(UNKNOWN);
+    expect(evilRuns).toBe(0);
+  });
+  it('a function that exists only as an own property of the instance is refused', async () => {
+    expect(await make({ fn: () => 'x' }, ['fn']).dispatch('Svc', 'fn', [])).toEqual(UNKNOWN);
+  });
+  it.each(['toString', 'hasOwnProperty', 'valueOf', 'constructor', '__proto__'])('Object.prototype member "%s" is refused even if it were allowlisted by mistake', async name => {
+    expect(await make(new Svc(), [name]).dispatch('Svc', name, [])).toEqual(UNKNOWN);
+  });
+  it('the real services have every allowlisted method as a prototype data method, and none are own properties (why "must be an own property" cannot be required)', () => {
+    const app = memoryApp();
+    for (const [service, methods] of Object.entries(IPC_ALLOWLIST)) for (const m of methods) {
+      const instance = app.ipcServices[service];
+      expect(Object.prototype.hasOwnProperty.call(instance, m), `${service}.${m} own`).toBe(false);
+      expect(typeof Object.getOwnPropertyDescriptor(Object.getPrototypeOf(instance), m)?.value, `${service}.${m} on prototype`).toBe('function');
     }
   });
 });

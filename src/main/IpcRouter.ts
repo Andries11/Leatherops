@@ -17,14 +17,29 @@ export class IpcRouter {
     try {
       if (typeof serviceName !== 'string' || typeof method !== 'string' || !Array.isArray(args)) throw new ValidationError('Bad request.');
       const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
-      const allowed = has(this.allowlist, serviceName) && this.allowlist[serviceName].includes(method) && has(this.services, serviceName);
-      const service = allowed ? this.services[serviceName] as Record<string, unknown> : null;
-      if (!service || typeof service[method] !== 'function') throw new ValidationError('Unknown operation.');
-      const value = await (service[method] as (...a: unknown[]) => unknown).apply(service, args);
+      const service = has(this.allowlist, serviceName) && this.allowlist[serviceName].includes(method) && has(this.services, serviceName) ? this.services[serviceName] : null;
+      const fn = service ? IpcRouter.classMethod(service, method) : null;
+      if (!service || !fn) throw new ValidationError('Unknown operation.');
+      const value = await fn.apply(service, args);
       return { ok: true, value: value === undefined ? null : value };
     } catch (e) {
       return this.fail(e, `${String(serviceName)}.${String(method)}`);
     }
+  }
+
+  /**
+   * Finds `method` as a plain method defined by the service's CLASS (its prototype chain below Object.prototype).
+   * Refused: accessors (a getter is never executed, not even to check its type), instance properties that would
+   * shadow the class method, and anything that only exists on Object.prototype. Own properties cannot be required,
+   * because every class method lives on the prototype, not on the instance.
+   */
+  private static classMethod(service: object, method: string): ((...a: unknown[]) => unknown) | null {
+    if (method === 'constructor' || Object.prototype.hasOwnProperty.call(service, method)) return null;
+    for (let proto = Object.getPrototypeOf(service); proto && proto !== Object.prototype; proto = Object.getPrototypeOf(proto)) {
+      const d = Object.getOwnPropertyDescriptor(proto, method);
+      if (d) return 'value' in d && typeof d.value === 'function' ? d.value : null;
+    }
+    return null;
   }
 
   fail(e: unknown, where: string): IpcResult {
