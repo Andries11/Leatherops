@@ -1,26 +1,59 @@
 name: Release
 
-# Push a tag like v0.1.0 to publish a downloadable installer on the GitHub Releases page.
+# Runs when a commit lands on master (the squash-merged release commit).
+# Tags it with the version from package.json, builds + publishes the installer, and syncs master back into dev.
 on:
   push:
-    tags: ['v*']
+    branches: [master]
 
 permissions:
   contents: write
 
 jobs:
-  release:
-    runs-on: windows-latest
+  tag:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm test
-      - run: npm run dist
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: release/*.exe
-          generate_release_notes: true
+          fetch-depth: 0
+      - name: Tag this commit with its version
+        id: tag
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          VERSION="$(node -p "require('./package.json').version")"
+          TAG="v$VERSION"
+          # One-time baseline: tag the snapshot that existed before the first versioned release.
+          if [ -z "$(git tag -l 'v*')" ] && git rev-parse -q --verify HEAD^ >/dev/null; then
+            BASE_V="$(git show HEAD^:package.json | node -pe "JSON.parse(require('fs').readFileSync(0,'utf8')).version")"
+            if [ "v$BASE_V" != "$TAG" ]; then
+              git tag -a "v$BASE_V" -m "Baseline v$BASE_V" HEAD^
+              git push origin "v$BASE_V"
+            fi
+          fi
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            if [ "$(git rev-list -n1 "$TAG")" != "$(git rev-parse HEAD)" ]; then
+              echo "::error::$TAG already exists on a different commit. Bump the version in package.json (scripts/prepare-release.sh)."
+              exit 1
+            fi
+          else
+            git tag -a "$TAG" -m "Release $TAG"
+            git push origin "$TAG"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Sync master into dev (history link only, dev content is kept)
+        run: |
+          set -euo pipefail
+          git fetch origin dev
+          git checkout -q -B dev origin/dev
+          git merge -s ours origin/master -m "chore: sync master ${{ steps.tag.outputs.tag }} into dev"
+          git push origin dev
+
+  installer:
+    needs: tag
+    uses: ./.github/workflows/installer.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}

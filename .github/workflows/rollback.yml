@@ -1,0 +1,44 @@
+name: Rollback a version
+
+# Run from the Actions tab: reverts ONE bad version's commit on master and releases the result as a new version.
+on:
+  workflow_dispatch:
+    inputs:
+      bad_version:
+        description: 'Version that introduced the issue, e.g. 0.3.0'
+        required: true
+      new_version:
+        description: 'Version to publish with the revert, e.g. 0.3.1 (must be newer than the latest)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.out.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Revert the bad version
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git fetch origin dev:dev
+          bash scripts/rollback.sh "${{ inputs.bad_version }}" "${{ inputs.new_version }}"
+      - id: out
+        run: echo "tag=v${{ inputs.new_version }}" >> "$GITHUB_OUTPUT"
+
+  installer:
+    needs: rollback
+    uses: ./.github/workflows/installer.yml
+    with:
+      tag: ${{ needs.rollback.outputs.tag }}

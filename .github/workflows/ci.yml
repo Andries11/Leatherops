@@ -8,16 +8,31 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Pull requests into master must be a proper release: newer version + changelog entry.
+  release-gate:
+    if: github.base_ref == 'master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: bash scripts/check-release.sh
+
   verify:
     # Windows is the target platform, so test where the app will actually run.
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - run: npm ci
+      - name: Dependency vulnerability audit (fails on any known vulnerability)
+        run: npm audit --audit-level=low
       - name: Type check
         run: npm run typecheck
       - name: Unit and integration tests
@@ -31,15 +46,15 @@ jobs:
     needs: verify
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - run: npm ci
       - name: Build Windows installer
         run: npm run dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-installer
           path: release/*.exe
