@@ -5,7 +5,7 @@ import type { DocItem } from '../types.js';
 export class DocumentParts {
   static items(items: DocItem[], currency: string): HTMLElement {
     return h('table', { class: 'table' },
-      h('thead', {}, h('tr', {}, h('th', {}, '#'), h('th', {}, 'Item'), h('th', { class: 'num' }, 'Qty'), h('th', { class: 'num' }, 'Rate'), h('th', { class: 'num' }, 'Amount'))),
+      h('thead', {}, h('tr', {}, h('th', {}, '#'), h('th', {}, 'Item'), h('th', { class: 'num' }, 'Qty'), h('th', { class: 'num' }, 'Price'), h('th', { class: 'num' }, 'Amount'))),
       h('tbody', {}, ...items.map((it, i) => h('tr', {},
         h('td', {}, String(i + 1)), h('td', {}, h('strong', {}, it.productNameSnapshot), it.descriptionSnapshot ? h('div', { class: 'muted' }, it.descriptionSnapshot) : null),
         h('td', { class: 'num' }, `${it.quantity} ${it.unitLabelSnapshot}`), h('td', { class: 'num' }, money(it.unitPrice, currency)), h('td', { class: 'num' }, money(it.lineTotal, currency))))));

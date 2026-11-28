@@ -1,5 +1,5 @@
 import { View, AppContext } from '../core/View.js';
-import { h, clear, debounce, money, todayIso } from '../core/dom.js';
+import { h, clear, debounce, money, todayIso, trashIcon } from '../core/dom.js';
 import { FormBuilder } from '../core/FormBuilder.js';
 import { Modal } from '../core/Modal.js';
 import { CUSTOMER_FIELDS } from './CustomersView.js';
@@ -124,10 +124,12 @@ export class QuoteBuilderView extends View {
     const unit = this.unitSelect(item?.unitLabelSnapshot ?? 'each');
     const price = h('input', { type: 'number', step: '0.01', min: '0', 'aria-label': 'Unit price', value: item?.unitPrice ?? '', oninput: this.recalc });
     const total = h('span', { class: 'num line-total' }, '');
-    const remove = h('button', { class: 'btn btn-small', type: 'button', 'aria-label': 'Remove item', onclick: () => { if (this.rows.length > 1) { row.el.remove(); this.rows = this.rows.filter(r => r !== row); void this.updateTotals(); } } }, '✕');
+    // A white button with a red dustbin. It is hidden (see syncRemoveButtons) while there is only one item, because the last item cannot be removed.
+    const remove = h('button', { class: 'btn btn-small btn-remove', type: 'button', 'aria-label': 'Remove item', title: 'Remove this item', onclick: () => { if (this.rows.length > 1) { row.el.remove(); this.rows = this.rows.filter(r => r !== row); this.syncRemoveButtons(); void this.updateTotals(); } } }, trashIcon());
     const row: Row = { el: h('div', { class: 'item-row' }, cell(name), cell(desc), cell(qty), cell(unit), cell(price), total, remove), name, desc, qty, unit, price, total };
     this.rows.push(row);
     this.itemsHost.append(row.el);
+    this.syncRemoveButtons();
   }
 
   // ---- units: a dropdown of known units, with "Add unit…" always last ----
@@ -173,6 +175,9 @@ export class QuoteBuilderView extends View {
       } },
     ]);
   }
+
+  /** With one item there is nothing to remove, so the dustbin is hidden (kept in the layout so the columns do not shift). */
+  private syncRemoveButtons(): void { this.itemsHost.classList.toggle('single', this.rows.length <= 1); }
 
   /** Picking a saved product fills its CURRENT defaults; the user may then override any field for this quote only. */
   private onNameChange(row: Row): void {

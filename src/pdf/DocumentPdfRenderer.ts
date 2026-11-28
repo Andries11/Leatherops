@@ -90,7 +90,7 @@ export abstract class DocumentPdfRenderer {
     doc.text('#', COLS.no + 3, y + 6, { width: COL_W.no });
     doc.text('Item & Description', COLS.text, y + 6, { width: COL_W.text });
     doc.text('Qty', COLS.qty, y + 6, { width: COL_W.qty, align: 'right' });
-    doc.text('Rate', COLS.rate, y + 6, { width: COL_W.rate, align: 'right' });
+    doc.text('Price', COLS.rate, y + 6, { width: COL_W.rate, align: 'right' });
     doc.text('Amount', COLS.amount, y + 6, { width: COL_W.amount - 4, align: 'right' });
     return y + 24;
   }

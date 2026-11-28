@@ -87,3 +87,8 @@ input, select, textarea { font: inherit; padding: 8px 10px; border: 1px solid #c
 .whatsnew h3 { margin: 14px 0 4px; font-size: 14px; }
 .whatsnew ul { margin: 0 0 6px; padding-left: 20px; }
 .whatsnew li { margin: 3px 0; }
+
+/* Remove-item button: white with a red dustbin; hidden (but still taking its space) while there is only one item. */
+.btn-remove { background: #fff; color: #b3261e; border-color: #d9b8b4; padding: 5px 8px; line-height: 0; }
+.btn-remove:hover { background: #fdf1f0; border-color: #b3261e; }
+.items.single .btn-remove { visibility: hidden; }
