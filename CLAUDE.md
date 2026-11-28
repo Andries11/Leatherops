@@ -30,7 +30,10 @@
 - Rolling back a bad version: the *Rollback a version* workflow (or `scripts/rollback.sh`); it pushes a branch and the owner merges the PR. Never rewrite history to remove a version.
 - Before pushing to `dev`: `npm run typecheck && npm test`. CI re-runs everything on Windows, including `npm audit`.
 - **Security matters**: this app holds customer and banking data. Keep dependencies current with zero `npm audit` findings,
-  use the latest Node LTS, and never add telemetry, network calls, or secrets.
+  use the latest Node LTS, and never add telemetry or secrets.
+  **No network calls, with ONE owner-approved exception (issue #31): the optional update check against this project's public GitHub Releases**,
+  made only from `src/main/main.ts` through electron-updater; on by default with a Settings switch, silent when offline. Never add any other
+  outbound request, and never put an access token in the app (private-repo updates are a separate, later ticket).
 - Architecture rules are in `README.md` and `docs/DECISIONS.md`: no VAT/tax anywhere, no login, money is decimal strings, SQL only in `src/repositories`.
 
 ## Testing rules (non-negotiable)

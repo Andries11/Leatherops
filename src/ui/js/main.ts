@@ -14,6 +14,7 @@ import { InvoicesView } from './views/InvoicesView.js';
 import { InvoiceDetailView } from './views/InvoiceDetailView.js';
 import { SettingsView } from './views/SettingsView.js';
 import { BackupView } from './views/BackupView.js';
+import { WhatsNewPrompt } from './views/WhatsNewPrompt.js';
 
 /** UI composition root. No login: the first thing rendered is the Dashboard (spec §2.2). */
 class App {
@@ -39,6 +40,7 @@ class App {
       .add('/backup', 'backup', c => new BackupView(c));
     this.buildNav();
     router.start();
+    void new WhatsNewPrompt(ctx).show();   // only appears on the first start after an update
   }
 
   private buildNav(): void {
