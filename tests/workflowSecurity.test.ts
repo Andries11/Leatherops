@@ -8,7 +8,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const DIR = '.github/workflows';
-const workflows = readdirSync(DIR).filter(f => f.endsWith('.yml')).map(f => ({ file: f, text: readFileSync(join(DIR, f), 'utf8') }));
+/** Reads a file with LF line endings. Git on Windows checks files out with CRLF, and `.` in a regex does not match `\r`. */
+const read = (path: string): string => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
+const workflows = readdirSync(DIR).filter(f => f.endsWith('.yml')).map(f => ({ file: f, text: read(join(DIR, f)) }));
 
 /** `uses:` lines: returns [reference, trailing comment]. */
 const usesLines = (text: string): { ref: string; comment: string; line: string }[] =>
@@ -43,7 +45,7 @@ describe('R1 third-party actions are pinned to full commit SHAs', () => {
 });
 
 describe('R2 Dependabot proposes GitHub Actions updates', () => {
-  const cfg = readFileSync('.github/dependabot.yml', 'utf8');
+  const cfg = read('.github/dependabot.yml');
   it('has a github-actions ecosystem entry for the repository root, weekly', () => {
     expect(cfg).toMatch(/package-ecosystem:\s*github-actions[\s\S]*?directory:\s*\/[\s\S]*?interval:\s*weekly/);
   });
@@ -55,10 +57,10 @@ describe('R3 least-privilege permissions', () => {
     expect(topPermissions(w.text), `${w.file} must declare permissions:`).not.toBeNull();
   });
   it('ci.yml (tests only) has read-only access: contents: read and nothing else', () => {
-    expect(topPermissions(readFileSync(join(DIR, 'ci.yml'), 'utf8'))).toEqual({ contents: 'read' });
+    expect(topPermissions(read(join(DIR, 'ci.yml')))).toEqual({ contents: 'read' });
   });
   it.each(['release.yml', 'rollback.yml', 'installer.yml'])('%s may write contents (tags/releases/pushes) but nothing broader', file => {
-    expect(topPermissions(readFileSync(join(DIR, file), 'utf8'))).toEqual({ contents: 'write' });
+    expect(topPermissions(read(join(DIR, file)))).toEqual({ contents: 'write' });
   });
   it('no workflow requests write access to anything except contents', () => {
     for (const w of workflows) {
