@@ -24,8 +24,10 @@ const readText = (p: string) => readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
 
 // ---------- F1 / F2 / F8: the files in this repository ----------
 describe('F1/F2 workflows never push to protected branches; the installer needs only the tag', () => {
-  const release = readText('.github/workflows/release.yml');
-  const rollback = readText('.github/workflows/rollback.yml');
+  // Only what runs matters here, not the explanatory comments (which may well mention `git push`).
+  const noComments = (t: string) => t.split('\n').filter(l => !l.trim().startsWith('#')).join('\n');
+  const release = noComments(readText('.github/workflows/release.yml'));
+  const rollback = noComments(readText('.github/workflows/rollback.yml'));
   const PUSH_PROTECTED = /git push[^\n]*(\bdev\b|\bmaster\b|HEAD:)/;
 
   it('release.yml has no push to dev or master and no sync/merge step', () => {
@@ -33,10 +35,9 @@ describe('F1/F2 workflows never push to protected branches; the installer needs 
     expect(release).not.toMatch(/merge -s ours/);
     expect(release).not.toMatch(/Sync master/i);
   });
-  it('release.yml: the installer job needs only the tag job, and the tag job only pushes a tag', () => {
+  it('release.yml: the installer job needs only the tag job, and nothing in release.yml pushes anything (issue #34: the tag is created by the Release API)', () => {
     expect(release).toMatch(/installer:\s*\n\s*needs: tag\b/);
-    const pushes = release.split('\n').filter(l => /git push/.test(l));
-    for (const l of pushes) expect(l).toMatch(/git push origin "(\$TAG|v\$BASE_V)"/);
+    expect(release.split('\n').filter(l => /git push/.test(l))).toEqual([]);
   });
   it('rollback.yml has no push to dev or master and no installer job (the Release workflow builds it after the PR merges)', () => {
     expect(rollback).not.toMatch(PUSH_PROTECTED);

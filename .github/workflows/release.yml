@@ -1,8 +1,9 @@
 name: Release
 
 # Runs when a commit lands on master (the squash-merged release commit).
-# Tags it with the version from package.json, then builds + publishes the installer.
-# It pushes ONLY a tag: master and dev are protected by rulesets, so nothing here pushes to a branch.
+# Works out the version from package.json, then builds + publishes the installer. The GitHub Release API creates the tag at this commit.
+# Nothing here runs `git push`: master and dev are protected by rulesets, and the workflow token may not push a tag whose commit contains
+# workflow files (that is what failed in the first real run, issue #34).
 on:
   push:
     branches: [master]
@@ -15,39 +16,28 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      sha: ${{ steps.tag.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - name: Tag this commit with its version
+      - name: Work out the version tag (nothing is pushed here)
         id: tag
         run: |
           set -euo pipefail
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
           VERSION="$(node -p "require('./package.json').version")"
           TAG="v$VERSION"
-          # One-time baseline: tag the snapshot that existed before the first versioned release.
-          if [ -z "$(git tag -l 'v*')" ] && git rev-parse -q --verify HEAD^ >/dev/null; then
-            BASE_V="$(git show HEAD^:package.json | node -pe "JSON.parse(require('fs').readFileSync(0,'utf8')).version")"
-            if [ "v$BASE_V" != "$TAG" ]; then
-              git tag -a "v$BASE_V" -m "Baseline v$BASE_V" HEAD^
-              git push origin "v$BASE_V"
-            fi
-          fi
-          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-            if [ "$(git rev-list -n1 "$TAG")" != "$(git rev-parse HEAD)" ]; then
-              echo "::error::$TAG already exists on a different commit. Bump the version (scripts/prepare-release.sh)."
-              exit 1
-            fi
-          else
-            git tag -a "$TAG" -m "Release $TAG"
-            git push origin "$TAG"
+          SHA="$(git rev-parse HEAD)"
+          # Ask GitHub itself: the runner's checkout does not fetch tags. An annotated tag lists the commit it points at under ^{}, so take the last line.
+          EXISTING="$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | awk 'END{print $1}')"
+          if [ -n "$EXISTING" ] && [ "$EXISTING" != "$SHA" ]; then
+            echo "::error::$TAG already exists on a different commit. Bump the version (scripts/prepare-release.sh)."
+            exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
   installer:
     needs: tag
     uses: ./.github/workflows/installer.yml
     with:
       tag: ${{ needs.tag.outputs.tag }}
+      sha: ${{ needs.tag.outputs.sha }}
