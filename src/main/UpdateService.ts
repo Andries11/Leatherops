@@ -1,0 +1,175 @@
+import { ValidationError } from '../domain/errors';
+import { compareVersions } from '../domain/Changelog';
+import type { Logger } from '../infra/Logger';
+import type { AppPreferences } from './AppPreferences';
+
+/** The few things we use from electron-updater's autoUpdater. A small interface so the logic is testable without the network. */
+export interface UpdaterPort {
+  autoDownload: boolean;
+  autoInstallOnAppQuit: boolean;
+  allowPrerelease: boolean;
+  allowDowngrade: boolean;
+  checkForUpdates(): Promise<unknown>;
+  on(event: string, listener: (...args: any[]) => void): unknown;
+}
+
+export type UpdateState = 'unavailable' | 'disabled' | 'idle' | 'checking' | 'downloading' | 'ready' | 'up-to-date' | 'offline';
+
+export interface UpdateStatus {
+  state: UpdateState;
+  enabled: boolean;
+  currentVersion: string;
+  availableVersion: string | null;
+  progressPercent: number | null;
+  /** Friendly text for the Settings screen. Never contains technical error details. */
+  message: string;
+}
+
+/**
+ * Optional auto-update from this project's public GitHub Releases (issue #31). The ONLY network call the app makes.
+ * - On by default, checked once at start, with a switch to turn it off; "Check now" is an explicit user action.
+ * - Offline or any failure is silent: logged, shown as a friendly status, never thrown.
+ * - New versions download in the background and install when the app is next closed. This class never restarts the app.
+ * - Only the installed app updates; a development run never touches the updater.
+ */
+export class UpdateService {
+  /** The result of the most recent check. Whether something is downloading or already downloaded is tracked separately below. */
+  private base: UpdateState;
+  private downloading = false;
+  private available: string | null = null;        // the version being downloaded
+  private downloaded: string | null = null;       // the version whose installer is ready; it installs on quit whatever later checks say
+  private progress: number | null = null;
+  private inFlight: Promise<void> | null = null;
+  private started = false;
+  private checkedOnce = false;
+
+  constructor(
+    private readonly updater: UpdaterPort,
+    private readonly prefs: AppPreferences,
+    private readonly logger: Logger,
+    private readonly opts: { currentVersion: string; isPackaged: boolean },
+  ) {
+    this.base = this.initialState();
+  }
+
+  /** Configures the updater, listens to its events, and checks ONCE (if enabled and no check has happened yet). Safe to call more than once. */
+  start(): void {
+    this.attach();
+    if (this.opts.isPackaged && this.enabled() && !this.checkedOnce) void this.check();
+  }
+
+  status(): UpdateStatus {
+    const state = this.state();
+    return {
+      state, enabled: this.enabled(), currentVersion: this.opts.currentVersion,
+      availableVersion: this.downloading ? this.available : this.downloaded,
+      progressPercent: this.downloading ? this.progress : this.downloaded ? 100 : null,
+      message: this.message(state),
+    };
+  }
+
+  /** The user pressed "Check now": works even when automatic checking is off. */
+  async checkNow(): Promise<UpdateStatus> {
+    this.attach();
+    if (this.opts.isPackaged) await this.check();
+    return this.status();
+  }
+
+  /** Called from the renderer, so the value is untrusted. Turning it ON (from off) checks now; setting what it already is does nothing. */
+  setEnabled(enabled: unknown): UpdateStatus {
+    if (typeof enabled !== 'boolean') throw new ValidationError('Invalid setting.');
+    this.attach();
+    const was = this.enabled();
+    this.prefs.update({ autoUpdate: enabled });
+    if (this.opts.isPackaged) {
+      if (!enabled) this.base = 'disabled';
+      else if (!was) { this.base = 'idle'; void this.check(); }
+    }
+    return this.status();
+  }
+
+  // ---- internals ----
+
+  private enabled(): boolean { return this.prefs.get().autoUpdate; }
+
+  private initialState(): UpdateState {
+    if (!this.opts.isPackaged) return 'unavailable';
+    return this.enabled() ? 'idle' : 'disabled';
+  }
+
+  /** What the user sees. A download in progress or a finished one takes precedence over the result of the latest check, so a later
+   *  "no update" or "offline" can never hide or contradict an update that is on its way. */
+  private state(): UpdateState {
+    if (!this.opts.isPackaged) return 'unavailable';
+    if (this.downloading) return 'downloading';
+    if (this.downloaded !== null) return 'ready';
+    return this.base;
+  }
+
+  /** Only a real, strictly newer major.minor.patch is ever accepted: never a downgrade, a repeat, or something unparseable. */
+  private acceptable(version: unknown, event: string): version is string {
+    const ok = typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version) && compareVersions(version, this.opts.currentVersion) > 0;
+    if (!ok) this.logger.warn('ignored an update that is not newer than the running version', { event, version: typeof version === 'string' ? version : typeof version, current: this.opts.currentVersion });
+    return ok;
+  }
+
+  private attach(): void {
+    if (this.started) return;
+    this.started = true;
+    this.updater.autoDownload = true;           // download in the background
+    this.updater.autoInstallOnAppQuit = true;   // install when the app is next closed: no prompt, no forced restart
+    this.updater.allowPrerelease = false;       // stable releases only
+    this.updater.allowDowngrade = false;        // never go backwards (also enforced below, in our own code)
+    this.updater.on('checking-for-update', () => { this.base = 'checking'; });
+    this.updater.on('update-available', (info?: { version?: unknown }) => {
+      if (!this.acceptable(info?.version, 'update-available')) return;
+      if (this.downloaded !== null && compareVersions(info!.version as string, this.downloaded) <= 0) return;   // already have this one or a newer one
+      this.downloading = true; this.available = info!.version as string; this.progress = 0;
+    });
+    this.updater.on('update-not-available', () => { this.base = 'up-to-date'; this.downloading = false; });
+    this.updater.on('download-progress', (p?: { percent?: number }) => { this.downloading = true; this.progress = Math.max(0, Math.min(100, Math.round(Number(p?.percent) || 0))); });
+    this.updater.on('update-downloaded', (info?: { version?: unknown }) => {
+      if (!this.acceptable(info?.version, 'update-downloaded')) return;
+      this.downloading = false; this.downloaded = info!.version as string; this.available = this.downloaded; this.progress = 100;
+    });
+    this.updater.on('error', (e: unknown) => this.fail(e));
+  }
+
+  /** One check at a time; failures never escape. */
+  private check(): Promise<void> {
+    this.checkedOnce = true;
+    if (this.inFlight) return this.inFlight;
+    this.base = 'checking';
+    this.inFlight = (async () => {
+      try {
+        await this.updater.checkForUpdates();
+        if (this.base === 'checking') this.base = 'up-to-date';
+      } catch (e) {
+        this.fail(e);
+      } finally {
+        this.inFlight = null;
+      }
+    })();
+    return this.inFlight;
+  }
+
+  private fail(e: unknown): void {
+    this.logger.warn('update check failed', { error: e instanceof Error ? e.message : String(e) });
+    this.downloading = false;                    // an interrupted download falls back to any finished one
+    this.base = 'offline';
+  }
+
+  private message(state: UpdateState): string {
+    const v = this.opts.currentVersion;
+    switch (state) {
+      case 'unavailable': return 'Updates only work in the installed app.';
+      case 'disabled': return 'Automatic updates are switched off.';
+      case 'idle': return 'Waiting to check for updates.';
+      case 'checking': return 'Checking for updates…';
+      case 'up-to-date': return `You have the latest version (v${v}).`;
+      case 'downloading': return `Downloading version ${this.available ?? ''}${this.progress !== null ? ` (${this.progress}%)` : ''}…`.replace(/\s+…/, '…');
+      case 'ready': return `Version ${this.downloaded} is ready. It will be installed when you close the app.`;
+      case 'offline': return 'Could not check for updates. This is normal when you are offline.';
+    }
+  }
+}
