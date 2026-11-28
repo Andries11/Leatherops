@@ -3,10 +3,11 @@ import { readFileSync } from 'node:fs';
 import { Logger } from '../src/infra/Logger';
 import { CHANNELS } from '../src/shared/ipc';
 import { IpcRouter } from '../src/main/IpcRouter';
+import { IPC_ALLOWLIST } from '../src/main/ipcAllowlist';
 import { customerInput, memoryApp } from './helpers';
 
 describe('IpcRouter', () => {
-  const make = () => { const app = memoryApp(); return { app, router: new IpcRouter(app.ipcServices, new Logger(null)) }; };
+  const make = () => { const app = memoryApp(); return { app, router: new IpcRouter(app.ipcServices, IPC_ALLOWLIST, new Logger(null)) }; };
 
   it('calls whitelisted service methods and returns values', async () => {
     const { router } = make();
@@ -17,11 +18,11 @@ describe('IpcRouter', () => {
     const { router } = make();
     expect(await router.dispatch('CustomerService', 'create', [customerInput({ name: '' })])).toEqual({ ok: false, message: 'Customer name is required.' });
   });
-  it('hides unexpected errors behind a safe message', async () => {
+  it('hides unexpected errors behind a safe message (spec §8)', async () => {
     const { router } = make();
-    const r = await router.dispatch('CustomerService', 'get', [undefined as unknown as number]);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.message).not.toMatch(/SQLite|stack|at /);
+    // CustomerService.search is allowlisted; an object where text is expected crashes inside it (TypeError, not a ValidationError).
+    const r = await router.dispatch('CustomerService', 'search', [{}]);
+    expect(r).toEqual({ ok: false, message: 'Something went wrong. Your data is safe. Details were written to the log file.' });
   });
   it.each([
     ['PdfService', 'renderQuote'], ['BackupService', 'restoreBackup'], ['CustomerService', 'constructor'],
