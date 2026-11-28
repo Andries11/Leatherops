@@ -7,11 +7,18 @@
 //   F6  Rollback reverts ONE version on a branch cut from master and pushes only that branch; real conflicts are refused cleanly.
 //   F7  check-release.sh prints the previous version once (issue #15 comment).
 //   F8  Shell scripts are always checked out with LF line endings (Windows CRLF breaks bash).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+// OWNER-APPROVED EXCEPTION to the "do not raise timeouts" testing rule (PR #22, option 1).
+// These tests run the real release scripts: each scenario spawns dozens of git/bash/npm processes. That takes ~0.4 s on Linux but 6 to 10 s on the
+// Windows CI runner, where starting a process is slow. vitest's 5 s default is a harness setting, not a requirement of the scripts, so the per-test
+// limit is raised for THIS FILE ONLY. A hung script is still caught: every spawned process has its own hard timeout (PROCESS_LIMIT_MS) and fails the test.
+vi.setConfig({ testTimeout: 120_000 });
+const PROCESS_LIMIT_MS = 60_000;
 
 const readText = (p: string) => readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
 
@@ -53,7 +60,7 @@ describe('F8 shell scripts keep LF line endings on every platform', () => {
 // ---------- scenario helpers: a fake GitHub (bare repo) and a working clone ----------
 const IDENT = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', SKIP_CHECKS: '1' };
 const run = (cwd: string, cmd: string, args: string[], env: Record<string, string> = {}) =>
-  execFileSync(cmd, args, { cwd, encoding: 'utf8', env: { ...process.env, ...IDENT, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  execFileSync(cmd, args, { cwd, encoding: 'utf8', timeout: PROCESS_LIMIT_MS, env: { ...process.env, ...IDENT, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
 const git = (cwd: string, ...args: string[]) => run(cwd, 'git', args).trim();
 const gitEnv = (cwd: string, env: Record<string, string>, ...args: string[]) => run(cwd, 'git', args, env).trim();
 
