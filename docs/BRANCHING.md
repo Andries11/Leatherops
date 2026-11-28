@@ -69,7 +69,7 @@ Closing the PR closes the issue, so the closed-issue list is a readable history 
 
 Why a branch from `master` and not `dev` → `master`: after a squash merge, `dev` and `master` have different histories, and a `dev` → `master` PR would
 start to conflict. A branch that starts from `master` never can, and it needs no "sync" commit pushed back to `dev`, which the protection rules would block.
-One thing to know: `dev`'s own `package.json` version and `CHANGELOG.md` are not updated by a release (only `master`'s are), so `dev` builds show an older version number.
+One thing to know: `dev`'s own `package.json` version and `CHANGELOG.md` are not updated by a release (only `master`'s are), so `dev` builds show an older version number. After each release, run `scripts/dev/sync-after-release.sh <ticket#>` and open its PR into `dev` (the owner merges) to bring `dev` level.
 
 ## Finding which version broke something
 
