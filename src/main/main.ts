@@ -5,8 +5,10 @@ import { Database } from '../infra/Database';
 import { Logger } from '../infra/Logger';
 import { AppContainer } from './AppContainer';
 import { IpcRouter } from './IpcRouter';
+import { IPC_ALLOWLIST } from './ipcAllowlist';
+import { IpcRegistrar } from './IpcRegistrar';
+import { SenderGuard } from './SenderGuard';
 import { AppDirs, FileActions } from './FileActions';
-import { CHANNELS, PdfAction, PdfKind } from '../shared/ipc';
 
 /** Electron shell: window lifecycle + wiring. Business logic lives in services, never here. */
 class Application {
@@ -34,7 +36,7 @@ class Application {
     const db = new Database(join(data, 'leather-quoting.sqlite'), this.logger);
     db.open();
     this.container = new AppContainer(db, this.logger);
-    this.router = new IpcRouter(this.container.ipcServices, this.logger);
+    this.router = new IpcRouter(this.container.ipcServices, IPC_ALLOWLIST, this.logger);
     this.files = new FileActions(dirs, this.container.settingsService, this.container.backupService);
     this.registerIpc();
     Menu.setApplicationMenu(null);
@@ -42,20 +44,15 @@ class Application {
   }
 
   private registerIpc(): void {
-    const guard = async <T>(label: string, fn: () => Promise<T>) => {
-      try { return await fn(); } catch (e) { return this.router.fail(e, label); }
-    };
     const win = () => this.win!;
-    ipcMain.handle(CHANNELS.call, (_e, service, method, args) => this.router.dispatch(service, method, args));
-    ipcMain.handle(CHANNELS.pickLogo, () => guard('pickLogo', () => this.files.pickLogo(win())));
-    ipcMain.handle(CHANNELS.pdf, (_e, kind: PdfKind, id: number, action: PdfAction) => guard(`pdf.${kind}`, async () => {
-      if ((kind !== 'quote' && kind !== 'invoice') || !Number.isInteger(id)) throw new Error('bad pdf request');
-      const pdf = kind === 'quote' ? await this.container.pdfService.renderQuote(id) : await this.container.pdfService.renderInvoice(id);
-      return action === 'save' ? this.files.savePdf(win(), pdf) : this.files.previewPdf(pdf);
-    }));
-    ipcMain.handle(CHANNELS.createBackup, () => guard('backup', () => this.files.createBackup(win())));
-    ipcMain.handle(CHANNELS.restoreBackup, () => guard('restore', () => this.files.restoreBackup(win())));
-    ipcMain.handle(CHANNELS.openDataFolder, () => guard('openDataFolder', () => this.files.openDataFolder()));
+    const guard = new SenderGuard(() => (this.win && !this.win.isDestroyed() ? this.win.webContents.id : null), join(__dirname, '..', 'ui', 'index.html'));
+    new IpcRegistrar({
+      guard, router: this.router, logger: this.logger, pdf: this.container.pdfService,
+      files: {
+        pickLogo: () => this.files.pickLogo(win()), previewPdf: pdf => this.files.previewPdf(pdf), savePdf: pdf => this.files.savePdf(win(), pdf),
+        createBackup: () => this.files.createBackup(win()), restoreBackup: () => this.files.restoreBackup(win()), openDataFolder: () => this.files.openDataFolder(),
+      },
+    }).register(ipcMain);
   }
 
   private createWindow(): void {
