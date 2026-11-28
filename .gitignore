@@ -5,3 +5,6 @@ release/
 
 # Smoke-test results (generated per run)
 smoke-results/
+
+# generated pictures for the user guide (npm run guide); the PDFs are committed
+docs/user-guide/img/
