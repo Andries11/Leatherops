@@ -1,9 +1,12 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
 import { join } from 'node:path';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { autoUpdater } from 'electron-updater'; // the ONLY place the app touches the network (optional update check, issue #31)
 import { Database } from '../infra/Database';
 import { Logger } from '../infra/Logger';
 import { AppContainer } from './AppContainer';
+import { AppPreferences } from './AppPreferences';
+import type { UpdaterPort } from './UpdateService';
 import { IpcRouter } from './IpcRouter';
 import { IPC_ALLOWLIST } from './ipcAllowlist';
 import { IpcRegistrar } from './IpcRegistrar';
@@ -33,14 +36,31 @@ class Application {
     process.on('uncaughtException', e => this.logger.error('uncaught exception', e));
     process.on('unhandledRejection', e => this.logger.error('unhandled rejection', e));
 
-    const db = new Database(join(data, 'leather-quoting.sqlite'), this.logger);
+    const dbPath = join(data, 'leather-quoting.sqlite');
+    const existingInstall = existsSync(dbPath);                  // decided BEFORE the database is created, so a first run is not mistaken for an upgrade
+    const db = new Database(dbPath, this.logger);
     db.open();
-    this.container = new AppContainer(db, this.logger);
+    this.container = new AppContainer(db, this.logger, undefined, {
+      updater: this.updater(),
+      preferences: new AppPreferences(join(data, 'preferences.json')),
+      appVersion: app.getVersion(),
+      isPackaged: app.isPackaged,
+      readChangelog: () => { try { return readFileSync(join(app.getAppPath(), 'CHANGELOG.md'), 'utf8'); } catch { return null; } },
+      isExistingInstall: existingInstall,
+    });
     this.router = new IpcRouter(this.container.ipcServices, IPC_ALLOWLIST, this.logger);
     this.files = new FileActions(dirs, this.container.settingsService, this.container.backupService);
     this.registerIpc();
     Menu.setApplicationMenu(null);
     this.createWindow();
+    this.container.updateService?.start();                       // checks once if enabled; never blocks startup and never throws
+  }
+
+  /** The real updater only in the installed app. A development run gets an inert stand-in, so it can never reach the network. */
+  private updater(): UpdaterPort {
+    if (!app.isPackaged) return { autoDownload: false, autoInstallOnAppQuit: false, allowPrerelease: false, allowDowngrade: false, checkForUpdates: async () => null, on: () => undefined };
+    autoUpdater.logger = { info: m => this.logger.info(String(m)), warn: m => this.logger.warn(String(m)), error: m => this.logger.warn(String(m)) };
+    return autoUpdater as unknown as UpdaterPort;
   }
 
   private registerIpc(): void {
