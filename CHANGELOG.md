@@ -2,6 +2,10 @@
 
 ## v0.2.0 - 2026-11-28
 
+- Release flow without direct pushes to protected branches (#22)
+- Split the PDF totals sweep into ranges so it stays under 5 s on Windows (#26)
+- Record data-at-rest decision: no encryption by design (#20)
+- Document claude/user ticket labels (#18)
 - Validate IPC senders and allowlist service methods (#10)
 - Test PDF layout against spec 6.3 (overlap, clipping, repeated header, totals together) (#12)
 - Pin GitHub Actions to commit SHAs and use a read-only CI token (#11)
