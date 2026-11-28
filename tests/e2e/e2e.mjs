@@ -118,6 +118,29 @@ await step('builds a quote: product fills defaults, discount calculates, totals 
   await shot(win, '03-quote-builder');
 });
 
+await step('item list (#53): the heading says "Price per unit"; Unit is a dropdown with the usual units, and "Add unit…" LAST adds a new one', async () => {
+  assert.match(await win.textContent('.item-head'), /Price per unit/);
+  const unit = win.locator('.item-row select[aria-label=Unit]');
+  assert.equal(await unit.count(), 1, 'Unit is a dropdown (select), not a text box');
+  assert.equal(await unit.inputValue(), 'each', 'the product\'s own unit is selected');
+  const labels = async () => (await unit.locator('option').allTextContents()).map(t => t.trim());
+  let opts = await labels();
+  for (const u of ['each', 'pair', 'm']) assert.ok(opts.includes(u), `"${u}" is offered`);
+  assert.equal(opts[opts.length - 1], 'Add unit…', 'the add choice is the last entry');
+  await unit.selectOption({ label: 'Add unit…' });          // cancelling keeps the previous unit
+  await win.click('.modal button:has-text("Cancel")');
+  assert.equal(await unit.inputValue(), 'each');
+  await unit.selectOption({ label: 'Add unit…' });
+  await win.fill('.modal input[name=unit]', 'bolt');
+  await win.click('.modal button:has-text("Add unit")');
+  assert.equal(await unit.inputValue(), 'bolt', 'the new unit is selected');
+  opts = await labels();
+  assert.ok(opts.includes('bolt'));
+  assert.equal(opts[opts.length - 1], 'Add unit…', 'still last after adding');
+  await unit.selectOption('each');
+  await shot(win, '03c-unit-dropdown');
+});
+
 await step('item list: the heading says Price; the remove button is hidden for ONE item and is a white button with a red dustbin (no X) for two or more', async () => {
   const head = await win.textContent('.item-head');
   assert.match(head, /Price/); assert.doesNotMatch(head, /\bRate\b/);
