@@ -30,3 +30,11 @@
   (single page, multi-page, header repeat) but there is no pixel-diff test.
 - **Post-MVP, deliberately not built**: PDF template editor, merchant/workshop copy, stock ledger, email, reporting.
 - Preview opens the system PDF viewer (via a temp file), so a PDF viewer must be installed (Edge opens PDFs by default on Windows).
+
+## Data at rest: decided, no encryption in the app (ticket #19, owner decision)
+- The database, backups and exported PDFs are **plain files on purpose**. Staff must be able to find and use backups on the machine with no
+  technical steps (default folder: `Documents\Leather Quoting\Backups`, chosen in the Backup & restore screen).
+- Protection of backups comes from the business's own **secured backup server**, where the backup files are copied, not from the app.
+- Consequence to be aware of: anyone who can use the Windows account or copy these files can read customer and banking details. The spec has no login by design.
+- Optional, not required and not part of the app: turning on Windows disk encryption (BitLocker / Device Encryption) on the workshop PC is free and does not change how backups work.
+- Do not add database or backup encryption, passwords on backups, or key management without the owner asking for it.
