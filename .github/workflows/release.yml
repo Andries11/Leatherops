@@ -26,7 +26,7 @@ jobs:
           VERSION="$(node -p "require('./package.json').version")"
           TAG="v$VERSION"
           SHA="$(git rev-parse HEAD)"
-          # Ask GitHub itself: the runner's checkout does not fetch tags. An annotated tag lists the commit it points at under ^{}, so take the last line.
+          # Ask GitHub itself, never the local clone (which can be empty or stale). An annotated tag lists the commit it points at under ^{}, so take the last line.
           EXISTING="$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | awk 'END{print $1}')"
           if [ -n "$EXISTING" ] && [ "$EXISTING" != "$SHA" ]; then
             echo "::error::$TAG already exists on a different commit. Bump the version (scripts/prepare-release.sh)."

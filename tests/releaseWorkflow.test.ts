@@ -1,6 +1,5 @@
 // Requirements under test: GitHub issue #34 "First real Release run failed: tag step rejected".
-// The run failed because (1) the workflow trusted the runner's tag list, which is empty because tags are not fetched, so it tried to create a
-// baseline tag, and (2) GitHub refuses a `git push` of a tag from the workflow token when the tagged commit contains workflow files.
+// The run failed because (1) GitHub had no tags at all, so the workflow's one-time "baseline" step tried to create and push one, and (2) GitHub refuses a `git push` of a tag from the workflow token when the tagged commit contains workflow files.
 //   T1  No workflow runs `git push` or `git tag`. The tag is created by the GitHub Release API, server-side, at the release commit.
 //   T2  Whether the version tag already exists is decided by asking GitHub (`git ls-remote`), never by the runner's local tag list.
 //   T3  The tag step, run for real: with no tags at all, with the tag already on this commit (lightweight or annotated), with it on a different
