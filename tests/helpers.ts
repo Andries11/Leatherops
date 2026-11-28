@@ -50,7 +50,7 @@ export function seedQuote(app: AppContainer, over: Partial<QuoteInput> = {}) {
   const product = app.productService.create(productInput());
   const quote = app.quoteService.createDraft({
     customerId: customer.id, quoteDate: '2026-03-01', discountType: 'NONE',
-    items: [{ productId: product.id, quantity: '10' }], productionValue: '14', productionUnit: 'days', ...over,
+    items: [{ productId: product.id, quantity: '10' }], subject: 'Spring range', productionValue: '14', productionUnit: 'days', ...over, // subject is mandatory to issue (#51)
   });
   return { customer, product, quote };
 }

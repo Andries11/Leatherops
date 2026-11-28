@@ -58,11 +58,11 @@ export class QuoteBuilderView extends View {
       h('header', { class: 'page-head' }, h('h1', {}, this.title), q ? h('span', { class: 'muted' }, q.quoteNumber) : null),
       h('section', { class: 'panel' }, h('div', { class: 'form-grid' },
         h('div', { class: 'field' }, h('label', { for: 'qb-customer' }, 'Customer *'), h('div', { class: 'inline' }, this.customerSel, h('button', { class: 'btn btn-small', type: 'button', onclick: () => this.newCustomer() }, '+ New'))),
-        field('subject', 'Subject', input('text', q?.subject ?? '', { placeholder: 'e.g. Saddle bags for the spring range' })),
+        field('subject', 'Subject *', input('text', q?.subject ?? '', { placeholder: 'e.g. Saddle bags for the spring range' })),
         field('quoteDate', 'Quote date', input('date', q?.quoteDate ?? date)),
         field('expiryDate', 'Valid until (optional)', input('date', q ? (q.expiryDate ?? '') : this.defaultExpiry(date))),
-        field('productionValue', 'Expected production time', input('text', q?.productionValue ?? '', { placeholder: 'e.g. 3' })),
-        field('productionUnit', 'Production unit', input('text', q?.productionUnit ?? '', { placeholder: 'days / weeks' })))),
+        field('productionValue', 'Expected production time *', input('text', q?.productionValue ?? '', { placeholder: 'e.g. 3' })),
+        field('productionUnit', 'Production unit *', input('text', q?.productionUnit ?? '', { placeholder: 'days / weeks' })))),
       h('section', { class: 'panel' }, h('h2', {}, 'Items'),
         h('datalist', { id: 'product-list' }, ...this.products.map(p => h('option', { value: p.name }))),
         h('div', { class: 'item-head' }, h('span', {}, 'Item'), h('span', {}, 'Description'), h('span', {}, 'Qty'), h('span', {}, 'Unit'), h('span', {}, 'Price per unit'), h('span', { class: 'num' }, 'Amount'), h('span', {})),
@@ -241,6 +241,12 @@ export class QuoteBuilderView extends View {
   private async issue(): Promise<void> {
     const saved = await this.save();
     if (!saved) return;
+    // Same rule the service enforces (#51), checked first so the user sees what is missing before any confirm window.
+    const missing = [
+      this.customerSel.value ? null : 'Customer', this.f.subject.value.trim() ? null : 'Subject',
+      this.f.productionValue.value.trim() ? null : 'Expected production time', this.f.productionUnit.value.trim() ? null : 'Production unit',
+    ].filter(Boolean);
+    if (missing.length) { this.ctx.notify.error(`Fill in before issuing the quote: ${missing.join(', ')}.`); return; }
     if (!await Modal.confirm('Issue this quote?', 'Once issued, the prices and customer details are locked and the quote can no longer be edited.', 'Issue quote')) return;
     const q = await this.attempt(() => this.s.quotes.issue(saved.id));
     if (q) { this.ctx.notify.success(`${q.quoteNumber} issued.`); this.ctx.router.go(`/quotes/${q.id}`); }

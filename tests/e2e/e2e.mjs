@@ -185,6 +185,15 @@ await step('shows a friendly error and keeps the data when the input is invalid'
   await win.waitForSelector('.totals-host:has-text("R4,050.00")');
 });
 
+await step('mandatory fields (#51): the labels carry *, and Issue with a blank subject is refused with a message naming it (no confirm window)', async () => {
+  for (const f of ['Subject', 'Expected production time', 'Production unit']) assert.ok(await win.locator(`label:has-text("${f} *")`).count() >= 1, `${f} is marked required`);
+  assert.equal(await win.inputValue('#qb-subject'), '');
+  await win.click('.actions button:has-text("Issue quote")');
+  await win.waitForSelector('.toast-err:has-text("Subject")');
+  assert.equal(await win.locator('.modal').count(), 0, 'no confirm window opens for an incomplete quote');
+  await win.fill('#qb-subject', 'Belts for the spring range');
+});
+
 await step('issues the quote, locking it', async () => {
   await win.click('.actions button:has-text("Issue quote")');
   await win.click('.modal button:has-text("Issue quote")');
@@ -299,6 +308,15 @@ await step('rejects a corrupt backup file and keeps data', async () => {
   await win.waitForSelector('.toast-err:has-text("not a valid backup")');
   await win.click('nav a:has-text("Customers")');
   await win.waitForSelector('td:has-text("Thandi Nkosi")');
+});
+
+await step('previewing the PDF without a customer is refused (#51)', async () => {
+  await win.evaluate(() => { location.hash = '#/quotes/new'; });
+  await win.waitForSelector('#qb-customer');
+  await win.fill('.item-row input[aria-label=Item]', 'Strap');
+  await win.fill('.item-row input[aria-label="Unit price"]', '10');
+  await win.click('button:has-text("Preview PDF")');
+  await win.waitForSelector('.toast-err:has-text("customer")');
 });
 
 await step('the exposed bridge cannot reach internals', async () => {

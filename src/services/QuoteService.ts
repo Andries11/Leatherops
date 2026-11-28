@@ -50,9 +50,17 @@ export class QuoteService {
   issue(id: number): Quote {
     const q = this.get(id);
     if (q.status !== 'DRAFT') throw new ValidationError('Only a draft quote can be issued.');
-    if (q.customerId == null) throw new ValidationError('Select a customer before issuing the quote.', 'customerId');
-    const customer = this.customers.get(q.customerId);
-    if (!customer) throw new NotFoundError('Customer', q.customerId);
+    // Owner decision (#51): these are mandatory to ISSUE. A draft may still be saved without them.
+    const missing = [
+      q.customerId == null ? 'Customer' : null,
+      q.subject.trim() ? null : 'Subject',
+      q.productionValue.trim() ? null : 'Expected production time',
+      q.productionUnit.trim() ? null : 'Production unit',
+    ].filter((m): m is string => m !== null);
+    if (missing.length) throw new ValidationError(`Fill in before issuing the quote: ${missing.join(', ')}.`, q.customerId == null ? 'customerId' : undefined);
+    const customerId = q.customerId as number; // checked above: a missing customer is already in `missing`
+    const customer = this.customers.get(customerId);
+    if (!customer) throw new NotFoundError('Customer', customerId);
     if (q.items.length === 0) throw new ValidationError('Add at least one item before issuing the quote.');
     // Re-verify stored totals from the stored lines before locking.
     const t = this.calculator.calculate(q.items, { type: q.discountType, value: q.discountValue });
