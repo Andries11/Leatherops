@@ -1,5 +1,7 @@
 import BetterSqlite3 from 'better-sqlite3';
-import { copyFileSync, existsSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Database } from './Database';
 import { LATEST_SCHEMA_VERSION } from './migrations';
 import { Logger } from './Logger';
@@ -14,6 +16,10 @@ export class BackupService {
   async createBackup(destination: string): Promise<void> {
     if (existsSync(destination)) rmSync(destination);
     await this.db.raw.backup(destination);
+    // The live database runs in WAL mode and the copy keeps that setting, which makes SQLite create -shm and -wal files beside it
+    // whenever it is opened (#58). Switch the copy to a plain single-file journal so a backup is ONE self-contained file.
+    const copy = new BetterSqlite3(destination);
+    try { copy.pragma('journal_mode = DELETE'); } finally { copy.close(); }
     this.logger.info('backup created', { destination });
   }
 
@@ -21,8 +27,12 @@ export class BackupService {
   validateBackup(file: string): void {
     if (!existsSync(file)) throw new ValidationError('Backup file was not found.');
     let probe: BetterSqlite3.Database | null = null;
+    // Check a temporary copy, never the user's file: opening a WAL-mode backup (older versions wrote those) creates helper files beside it (#58).
+    const scratch = mkdtempSync(join(tmpdir(), 'lq-check-'));
     try {
-      probe = new BetterSqlite3(file, { readonly: true, fileMustExist: true });
+      const checked = join(scratch, 'check.sqlite');
+      copyFileSync(file, checked);
+      probe = new BetterSqlite3(checked, { readonly: true, fileMustExist: true });
       const integrity = probe.pragma('integrity_check', { simple: true });
       if (integrity !== 'ok') throw new ValidationError('The backup file is damaged.');
       const tables = new Set((probe.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map(t => t.name));
@@ -35,6 +45,7 @@ export class BackupService {
       throw new ValidationError('This file is not a valid backup.');
     } finally {
       probe?.close();
+      rmSync(scratch, { recursive: true, force: true });
     }
   }
 

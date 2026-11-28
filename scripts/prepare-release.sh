@@ -8,6 +8,7 @@
 # "<ticket>-release-v<version>". You then open a pull request into master titled "Release v<version>" and choose SQUASH AND MERGE;
 # the Release workflow tags the commit and builds the installer. Because the branch starts from master, the PR can never conflict.
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/lib/remote-tags.sh"
 
 VERSION="${1:-}"; TICKET="${2:-}"; REMOTE="${REMOTE:-origin}"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$TICKET" =~ ^[0-9]+$ ]] || { echo "Usage: $0 <major.minor.patch> <ticket-number>   (patch = fix, minor = feature, major = breaking)"; exit 1; }
@@ -19,7 +20,7 @@ if git show-ref --verify --quiet "refs/heads/$BRANCH" || git ls-remote --exit-co
   echo "Branch $BRANCH already exists."; exit 1
 fi
 
-LAST="$(git tag -l 'v*' | sed 's/^v//' | sort -V | tail -1)"
+LAST="$(latest_release_version "$REMOTE")" || exit 1   # from GitHub, never the local tags (#37)
 if [[ -n "$LAST" ]]; then
   [[ "$VERSION" != "$LAST" && "$(printf '%s\n%s\n' "$LAST" "$VERSION" | sort -V | tail -1)" == "$VERSION" ]] || { echo "Version $VERSION must be newer than the latest release v$LAST."; exit 1; }
 fi
