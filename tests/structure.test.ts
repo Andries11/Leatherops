@@ -7,7 +7,8 @@ import { join } from 'node:path';
 const STEPS = 'tests/e2e/steps';
 const MAX_LINES = 250;
 const read = (p: string) => readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
-const stepFiles = () => readdirSync(STEPS).flatMap(d => readdirSync(join(STEPS, d)).map(f => join(STEPS, d, f)));
+// join() uses backslashes on Windows; the checks below talk about forward-slash paths, so normalise them.
+const stepFiles = () => readdirSync(STEPS).flatMap(d => readdirSync(join(STEPS, d)).map(f => join(STEPS, d, f).replace(/\\/g, '/')));
 
 describe('e2e file structure (#71)', () => {
   it('the runner e2e.mjs only composes step files: it contains no steps of its own', () => {

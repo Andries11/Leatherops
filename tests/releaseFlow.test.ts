@@ -73,6 +73,7 @@ function makeRepo(): Repo {
   run(dir, 'git', ['clone', '-q', remote, w]);
   mkdirSync(join(w, 'scripts'));
   for (const f of ['prepare-release.sh', 'rollback.sh', 'check-release.sh']) copyFileSync(join('scripts', f), join(w, 'scripts', f));
+  mkdirSync(join(w, 'scripts', 'lib')); copyFileSync(join('scripts', 'lib', 'remote-tags.sh'), join(w, 'scripts', 'lib', 'remote-tags.sh'));
   const pkg = '{"name":"x","version":"0.1.0","lockfileVersion":3,"scripts":{}}\n';
   writeFileSync(join(w, 'package.json'), pkg); writeFileSync(join(w, 'package-lock.json'), pkg); writeFileSync(join(w, 'a.txt'), 'base\n');
   git(w, 'checkout', '-q', '-b', 'master'); git(w, 'add', '-A'); git(w, 'commit', '-q', '-m', 'init');
@@ -269,7 +270,56 @@ describe('F7 check-release.sh message (issue #15)', () => {
     const dir = mkdtempSync(join(tmpdir(), 'lq-flow-')); mkdirSync(join(dir, 'scripts')); copyFileSync('scripts/check-release.sh', join(dir, 'scripts', 'check-release.sh'));
     writeFileSync(join(dir, 'package.json'), '{"name":"x","version":"0.1.0"}\n'); writeFileSync(join(dir, 'CHANGELOG.md'), '# Changelog\n\n## v0.1.0 - 2026-01-01\n\n- first\n');
     git(dir, 'init', '-q');
+    // #37: "no earlier release" now means GitHub has no release tags, so the repo needs a reachable (empty) remote.
+    run(dir, 'git', ['init', '-q', '--bare', join(dir, 'remote.git')]); git(dir, 'remote', 'add', 'origin', join(dir, 'remote.git'));
+    mkdirSync(join(dir, 'scripts', 'lib')); copyFileSync(join('scripts', 'lib', 'remote-tags.sh'), join(dir, 'scripts', 'lib', 'remote-tags.sh'));
     expect(script(dir, 'check-release.sh', []).out.trim()).toBe('Release check OK: v0.1.0 (previous: none)');
     expect(existsSync(join(dir, 'CHANGELOG.md'))).toBe(true);
+  });
+});
+
+// Ticket #37: "latest release" and "does this tag exist" come from GitHub (the bare repo here), never from the local clone.
+describe('F9 release scripts ask GitHub for tags, never the local clone (#37)', () => {
+  it('prepare-release.sh ignores a local-only tag that is NOT on GitHub', () => {
+    const { w } = makeRepo(); git(w, 'tag', 'v9.9.9'); commitFile(w, 'a.txt', 'one\n', 'feat: one');
+    const r = script(w, 'prepare-release.sh', ['0.2.0', '14']);
+    expect(r.ok, r.out).toBe(true); // with local tags it refused: "must be newer than the latest release v9.9.9"
+  });
+  it('prepare-release.sh honours GitHub\'s ANNOTATED tag even when the clone has no tags', () => {
+    const { w } = makeRepo(); git(w, 'tag', '-d', 'v0.1.0'); commitFile(w, 'a.txt', 'one\n', 'feat: one');
+    const r = script(w, 'prepare-release.sh', ['0.1.0', '14']);
+    expect(r.ok).toBe(false); expect(r.out).toMatch(/newer than the latest release v0\.1\.0/);
+  });
+  it('prepare-release.sh honours GitHub\'s LIGHTWEIGHT tag even when the clone has no tags', () => {
+    const { w } = makeRepo(); git(w, 'tag', 'v0.1.5'); git(w, 'push', '-q', 'origin', 'v0.1.5'); git(w, 'tag', '-d', 'v0.1.5'); git(w, 'tag', '-d', 'v0.1.0');
+    commitFile(w, 'a.txt', 'one\n', 'feat: one');
+    const r = script(w, 'prepare-release.sh', ['0.1.5', '14']);
+    expect(r.ok).toBe(false); expect(r.out).toMatch(/newer than the latest release v0\.1\.5/);
+  });
+  it('check-release.sh ignores a local-only tag, and refuses a version that is not newer than GitHub\'s latest', () => {
+    const { w } = makeRepo(); git(w, 'tag', 'v9.9.9');
+    const pkg = (v: string) => `{"name":"x","version":"${v}","lockfileVersion":3,"scripts":{}}\n`;
+    writeFileSync(join(w, 'package.json'), pkg('0.1.1')); writeFileSync(join(w, 'CHANGELOG.md'), '# Changelog\n\n## v0.1.1 - 2026-01-01\n\n- x\n');
+    expect(script(w, 'check-release.sh', []).ok).toBe(true);
+    writeFileSync(join(w, 'package.json'), pkg('0.1.0')); writeFileSync(join(w, 'CHANGELOG.md'), '# Changelog\n\n## v0.1.0 - 2026-01-01\n\n- x\n');
+    const r = script(w, 'check-release.sh', []);
+    expect(r.ok).toBe(false); expect(r.out).toMatch(/not newer than the latest release v0\.1\.0/);
+  });
+  it('when GitHub cannot be reached, check-release.sh says "unverified" and does NOT fall back to the local tags', () => {
+    const { w, dir } = makeRepo(); git(w, 'remote', 'set-url', 'origin', join(dir, 'nowhere.git'));
+    writeFileSync(join(w, 'package.json'), '{"name":"x","version":"0.2.0","lockfileVersion":3,"scripts":{}}\n'); writeFileSync(join(w, 'CHANGELOG.md'), '# Changelog\n\n## v0.2.0 - 2026-01-01\n\n- x\n');
+    const r = script(w, 'check-release.sh', []);
+    expect(r.ok).toBe(false); expect(r.out).toMatch(/unverified/i); // the local tag v0.1.0 exists, yet it is not used as a stand-in
+  });
+  it('when GitHub cannot be reached, prepare-release.sh refuses and creates nothing', () => {
+    const { w, dir } = makeRepo(); commitFile(w, 'a.txt', 'one\n', 'feat: one'); git(w, 'remote', 'set-url', 'origin', join(dir, 'nowhere.git'));
+    const r = script(w, 'prepare-release.sh', ['0.2.0', '14']);
+    expect(r.ok).toBe(false);
+    expect(git(w, 'branch', '--list', '*release*')).toBe('');
+  });
+  it('rollback.sh does not treat a local-only tag as a release', () => {
+    const { w } = makeRepo(); git(w, 'tag', 'v0.5.0');
+    const r = script(w, 'rollback.sh', ['0.5.0', '0.5.1']);
+    expect(r.ok).toBe(false); expect(r.out).toMatch(/Tag v0\.5\.0 does not exist/);
   });
 });
