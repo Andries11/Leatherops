@@ -8,7 +8,7 @@
 // Expected values come from the inputs below (e.g. exactly 70 items, a phrase repeated 120 times), not from the renderer's output.
 import { describe, expect, it, beforeAll } from 'vitest';
 import { acceptedQuote, memoryApp } from './helpers';
-import { PageText, count, flatText, overlaps, readPdf } from './pdfLayoutHelpers';
+import { PageText, TextBox, count, edgeViolations, flatText, inkBounds, overlaps, readPdf } from './pdfLayoutHelpers';
 
 const A4 = { w: 595.28, h: 841.89 };
 const SAFE = 36; // 0.5 inch printable-area margin: nothing may be closer to a page edge than this, or it can be clipped when printed
@@ -36,6 +36,15 @@ async function longAddressQuote() {
   return { pages: await readPdf((await app.pdfService.renderQuote(q.id)).data) };
 }
 
+/** Notes long enough to run right down to the bottom margin and flow onto further pages (spec 6.3(d): long notes, no clipping). */
+const NOTE_REPEATS = 500;
+async function overflowingNotesQuote() {
+  const app = memoryApp();
+  const c = app.customerService.create({ name: 'Notes Customer', companyName: '', phone: '', email: '', billingAddress: '1 Road', shippingAddress: '' });
+  const q = app.quoteService.createDraft({ customerId: c.id, quoteDate: '2026-03-01', discountType: 'NONE', items: [{ name: 'One item', unitPrice: '10', quantity: '1' }], notes: 'Overflowing note text. '.repeat(NOTE_REPEATS).trim() });
+  return readPdf((await app.pdfService.renderQuote(q.id)).data);
+}
+
 async function invoicePdf() {
   const app = memoryApp();
   app.settingsService.update({ ...app.settingsService.load(), businessName: 'Hide & Seek Leatherworks', bankingDetails: 'FNB 6200 0000 000' });
@@ -46,9 +55,9 @@ async function invoicePdf() {
   return readPdf((await app.pdfService.renderInvoice(inv.id)).data);
 }
 
-let long: PageText[], addr: PageText[], invoice: PageText[];
-beforeAll(async () => { long = await longQuote(); addr = (await longAddressQuote()).pages; invoice = await invoicePdf(); });
-const fixtures = () => [['long multi-page quote', long], ['long address/notes quote', addr], ['invoice', invoice]] as const;
+let long: PageText[], addr: PageText[], invoice: PageText[], overflow: PageText[];
+beforeAll(async () => { long = await longQuote(); addr = (await longAddressQuote()).pages; invoice = await invoicePdf(); overflow = await overflowingNotesQuote(); });
+const fixtures = () => [['long multi-page quote', long], ['long address/notes quote', addr], ['invoice', invoice], ['notes that overflow onto further pages', overflow]] as const;
 
 describe('§6.1/§6.2 page size', () => {
   it('every page of every document is A4 portrait (595.28 x 841.89 pt)', () => {
@@ -59,9 +68,7 @@ describe('§6.1/§6.2 page size', () => {
 describe('§6.3(d) nothing is clipped', () => {
   it('all text sits inside the 0.5 in safe area on every page', () => {
     for (const [name, pages] of fixtures()) pages.forEach((p, n) => p.items.forEach(i => {
-      const where = `${name} p${n + 1} "${i.str.slice(0, 30)}"`;
-      expect(i.x, where).toBeGreaterThanOrEqual(SAFE); expect(i.x + i.w, where).toBeLessThanOrEqual(A4.w - SAFE);
-      expect(i.y, where).toBeGreaterThanOrEqual(SAFE); expect(i.y + i.h * 0.72, where).toBeLessThanOrEqual(A4.h - SAFE);
+      expect(edgeViolations(i, p, SAFE), `${name} p${n + 1} "${i.str.slice(0, 30)}" crosses into the safe-area margin`).toEqual([]);
     }));
   });
   it('all 70 items, every long description and all 120 repeats of the long terms are present in full', () => {
@@ -72,6 +79,10 @@ describe('§6.3(d) nothing is clipped', () => {
     expect(count(t, 'A long description line.')).toBe(descriptions);
     expect(count(t, 'Long terms.')).toBe(TERMS_REPEATS);
     expect(t).toContain('Please read the notes.');
+  });
+  it('500 repeats of a long note flowing over several pages are all present (nothing cut off at the bottom margin)', () => {
+    expect(overflow.length).toBeGreaterThan(1);
+    expect(count(flatText(overflow), 'Overflowing note text.')).toBe(NOTE_REPEATS);
   });
   it('every line of a 10-line billing address, 8-line shipping address, 6-line seller address and long text appears', () => {
     const t = flatText(addr);
@@ -84,8 +95,54 @@ describe('§6.3(d) nothing is clipped', () => {
   });
 });
 
+describe('the safe-area check itself, proven on synthetic boxes (PR #12 review)', () => {
+  // A 10 pt text box 50 pt wide. Ink = from baseline - 0.21 em (descenders) up to baseline + 0.72 em (cap height). PDF y axis points UP.
+  const page = { width: A4.w, height: A4.h };
+  const box = (over: Partial<TextBox>): TextBox => ({ str: 't', x: 100, y: 400, w: 50, h: 10, ...over });
+  const edges = (b: TextBox) => edgeViolations(b, page, SAFE);
+
+  it('ink bounds: left = x, right = x + width, bottom = baseline - descender, top = baseline + cap height', () => {
+    expect(inkBounds(box({ x: 100, y: 400 }))).toEqual({ left: 100, right: 150, bottom: 400 - 2.1, top: 400 + 7.2 });
+  });
+  it('a box well inside the page has no violations', () => { expect(edges(box({}))).toEqual([]); });
+
+  it('LEFT: exactly on the safe line passes; 0.1 pt over is flagged left only', () => {
+    expect(edges(box({ x: 36 }))).toEqual([]);
+    expect(edges(box({ x: 35.9 }))).toEqual(['left']);
+  });
+  it('RIGHT: right ink edge exactly on the safe line passes; 0.1 pt over is flagged right only', () => {
+    expect(edges(box({ x: A4.w - SAFE - 50 }))).toEqual([]);
+    expect(edges(box({ x: A4.w - SAFE - 50 + 0.1 }))).toEqual(['right']);
+  });
+  it('BOTTOM: descender exactly on the safe line passes; 0.1 pt lower is flagged bottom only (uses the descender, not the bare baseline)', () => {
+    expect(edges(box({ y: SAFE + 2.1 }))).toEqual([]);
+    expect(edges(box({ y: SAFE + 2.1 - 0.1 }))).toEqual(['bottom']);
+    expect(edges(box({ y: SAFE + 1 }))).toEqual(['bottom']); // baseline is inside the margin but the descenders are not
+  });
+  it('TOP: cap height exactly on the safe line passes; 0.1 pt higher is flagged top only', () => {
+    expect(edges(box({ y: A4.h - SAFE - 7.2 }))).toEqual([]);
+    expect(edges(box({ y: A4.h - SAFE - 7.2 + 0.1 }))).toEqual(['top']);
+  });
+  it('guards against a reversed or omitted axis: text hugging one edge is flagged for THAT edge and no other', () => {
+    expect(edges(box({ y: 790 }))).toEqual([]);             // high on the page but still inside: must not be flagged "bottom"
+    expect(edges(box({ y: 790 + 20 }))).toEqual(['top']);   // not "bottom"
+    expect(edges(box({ y: 20 }))).toEqual(['bottom']);      // not "top"
+    expect(edges(box({ x: 10 }))).toEqual(['left']);        // not "right"
+    expect(edges(box({ x: 560 }))).toEqual(['right']);      // not "left"
+  });
+  it('a box that breaks two edges reports both', () => { expect(edges(box({ x: 10, y: 20 })).sort()).toEqual(['bottom', 'left']); });
+  it('text fully off the page is flagged', () => { expect(edges(box({ x: -100, y: -50 })).length).toBeGreaterThan(0); });
+  it('overlap uses the same ink bounds: touching boxes do not overlap, a 0.1 pt intrusion does', () => {
+    const a = box({ x: 100, y: 400, w: 50 });
+    expect(overlaps(a, box({ x: 150, y: 400 }))).toBe(false);         // side by side, touching
+    expect(overlaps(a, box({ x: 149.9, y: 400 }))).toBe(true);
+    expect(overlaps(a, box({ x: 100, y: 400 + 7.2 + 2.1 }))).toBe(false); // stacked: this line's cap top meets the next line's descender
+    expect(overlaps(a, box({ x: 100, y: 400 + 7.2 + 2.1 - 0.1 }))).toBe(true);
+  });
+});
+
 describe('§6.3(b) no text overlaps other text', () => {
-  it.each([['long multi-page quote'], ['long address/notes quote'], ['invoice']])('%s: no two text boxes overlap on any page', name => {
+  it.each([['long multi-page quote'], ['long address/notes quote'], ['invoice'], ['notes that overflow onto further pages']])('%s: no two text boxes overlap on any page', name => {
     const pages = fixtures().find(f => f[0] === name)![1];
     pages.forEach((p, n) => {
       for (let a = 0; a < p.items.length; a++) for (let b = a + 1; b < p.items.length; b++) {
@@ -150,10 +207,7 @@ describe('§6.3(b)(c)(d) totals behave at EVERY item count, including right at a
       expect(new Set(labelPages.map(lp => lp[0])).size, `${n} items: totals split across pages`).toBe(1);
 
       for (const [k, p] of pages.entries()) {
-        for (const i of p.items) {
-          expect(i.y, `${n} items, p${k + 1}: "${i.str}" too close to the bottom edge`).toBeGreaterThanOrEqual(SAFE);
-          expect(i.y + i.h * 0.72, `${n} items, p${k + 1}: "${i.str}" too close to the top edge`).toBeLessThanOrEqual(A4.h - SAFE);
-        }
+        for (const i of p.items) expect(edgeViolations(i, p, SAFE), `${n} items, p${k + 1}: "${i.str}" crosses into the safe-area margin`).toEqual([]);
         for (let a = 0; a < p.items.length; a++) for (let b = a + 1; b < p.items.length; b++) {
           expect(overlaps(p.items[a], p.items[b]), `${n} items, p${k + 1}: "${p.items[a].str}" overlaps "${p.items[b].str}"`).toBe(false);
         }
