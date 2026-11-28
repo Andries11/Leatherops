@@ -67,4 +67,4 @@ Added after the v0.2.0 release failure, where wrong claims came from local state
   "the workflow token can push tags") as fact; prove it cheaply first (API call, throwaway repo, an earlier run's log) or flag it prominently.
 - **When you find you were wrong, correct it everywhere it was said** (tickets, PR text, code comments, tests), tell the owner plainly, and audit for other
   claims of the same kind.
-
+- Repeated steps (ticket, PR, status, sync, full check) have helper scripts: see `docs/DEV-SCRIPTS.md`. There is no merge script; you never merge.
