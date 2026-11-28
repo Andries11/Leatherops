@@ -1,4 +1,4 @@
-import { ChangelogEntry, compareVersions, entriesBetween, parseChangelog } from '../domain/Changelog';
+import { ChangelogEntry, compareVersions, entriesBetween, friendlyChanges, parseChangelog } from '../domain/Changelog';
 import type { AppPreferences } from './AppPreferences';
 
 export interface WhatsNew { fromVersion: string | null; toVersion: string; entries: ChangelogEntry[] }
@@ -40,6 +40,7 @@ export class WhatsNewService {
   private entries(from: string | null, to: string): ChangelogEntry[] {
     let text: string | null = null;
     try { text = this.readChangelog(); } catch { text = null; }
-    return text ? entriesBetween(parseChangelog(text), from, to) : [];
+    // What the user sees is the friendly text (#33): plain-language notes if the release has them, otherwise cleaned-up lines.
+    return text ? entriesBetween(parseChangelog(text), from, to).map(e => ({ version: e.version, date: e.date, changes: friendlyChanges(e) })) : [];
   }
 }

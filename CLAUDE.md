@@ -24,6 +24,9 @@
      Title = the change. Body = what/why/how tested, ending with `Closes #<issue>`. Do not merge, auto-merge, or approve it.
   5. Changes requested in review go on the same branch as new commits. Do not rewrite pushed history.
 - **Never force-push, rewrite history, or delete tags/branches** on `master` or `dev`.
+- **`CLAUDE.md` must NEVER exceed 200 lines** (owner rule: it is read in full every session, and a long file gets skimmed). `tests/claudeMd.test.ts`
+  fails the build above 200. **Warn the owner** in the PR and in your report as soon as the file reaches **160 lines** (80%), and say its length (`wc -l CLAUDE.md`)
+  on every edit after that. If an addition would pass 200, do not add it: shorten, or move detail into `docs/` and leave a one-line pointer.
 - **Releases happen only when the owner asks**, and only the documented way (see `docs/BRANCHING.md`): `scripts/prepare-release.sh X.Y.Z <ticket#>`
   builds a release branch from `master` and pushes only that branch; you open a PR into `master` and the **owner** squash-merges it. Never create release
   tags, push to `master`/`dev`, or edit `master` by hand. (The very first release, v0.2.0, uses the existing `dev` -> `master` PR.)
@@ -49,3 +52,21 @@
   to the code that detect tests. Say plainly in the PR if a test was changed and why, citing the requirement.
 - A bug fix starts with a test that fails for the right reason, then the code change that makes it pass.
 
+## Verification rules (non-negotiable): report only what you verified, from the source of truth
+Added after the v0.2.0 release failure, where wrong claims came from local state, a guessed cause, and an unproven assumption.
+- **Ask the source of truth, not local state.** For anything about GitHub (tags, branches, releases, PR and CI state, settings) use the GitHub API or
+  `git ls-remote`. Never use local refs (`git tag -l`, `git branch`, local `origin/*`), which can be stale or hold things that never reached GitHub.
+  Quote the command output when you report it. **If GitHub cannot be reached, say so and report the result as unverified; never fall back to local refs as
+  proof.**
+- **Leave no misleading local state.** Never create release tags locally (the Release workflow does). Delete any local-only tag or branch you create.
+  At the start of a session compare local refs with the remote's and treat any difference as a warning.
+- **Read what actually ran before explaining a failure.** Get the failing log and the exact commands and settings it used, and base the cause on them.
+  Never infer a cause from a setting's default or from memory. If it is only a hypothesis, say "hypothesis" and say how it will be confirmed.
+- **Mark everything that has never run for real as untested.** Anything that only runs on GitHub or on Windows (workflows, releases, the updater against
+  real releases) stays "untested" until it has run, in the PR and in your report, with the steps to check it. Never present a design assumption (for example
+  "the workflow token can push tags") as fact; prove it cheaply first (API call, throwaway repo, an earlier run's log) or flag it prominently.
+- **When you find you were wrong, correct it everywhere it was said** (tickets, PR text, code comments, tests), tell the owner plainly, and audit for other
+  claims of the same kind.
+- Repeated steps (ticket, PR, status, sync, full check) have helper scripts: see `docs/DEV-SCRIPTS.md`. There is no merge script; you never merge.
+- **File structure:** one concern per file; new e2e steps go in a NEW file under `tests/e2e/steps/`, never appended to a shared one (see `docs/STRUCTURE.md`).
+- **Database changes** follow `docs/DATABASE-CHANGES.md` (additive first, never edit a released migration, data-preservation test per migration); `tests/migrationPolicy.test.ts` enforces it.

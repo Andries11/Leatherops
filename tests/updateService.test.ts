@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { Logger } from '../src/infra/Logger';
 import { ValidationError } from '../src/domain/errors';
 import { AppPreferences } from '../src/main/AppPreferences';
-import { UpdateService, UpdaterPort } from '../src/main/UpdateService';
+import { UpdateService, UPDATE_CHECK_TIMEOUT_MS, UpdaterPort } from '../src/main/UpdateService';
 
 class FakeUpdater extends EventEmitter implements UpdaterPort {
   autoDownload = false; autoInstallOnAppQuit = false; allowPrerelease = true; allowDowngrade = true;
@@ -261,5 +261,36 @@ describe('review 3: a downloaded update stays visible and is never contradicted 
     updater.emit('update-available', { version: '0.4.0' });
     updater.emit('error', new Error('download interrupted'));
     expect(service.status()).toMatchObject({ state: 'ready', availableVersion: '0.3.0' });
+  });
+});
+
+// Review comment on PR #61 (ticket #75): an updater promise that never resolves must not leave the app "checking" forever.
+describe('A7 a check that never finishes times out and can be retried (#75)', () => {
+  it('after the timeout the state is "offline" (logged, not thrown) and Check now can run again', async () => {
+    vi.useFakeTimers();
+    try {
+      const { service, updater, warn } = make();
+      updater.gate = new Promise<void>(() => { /* never resolves: a hung network */ });
+      service.start(); await vi.advanceTimersByTimeAsync(0);
+      expect(service.status().state).toBe('checking');
+      await vi.advanceTimersByTimeAsync(UPDATE_CHECK_TIMEOUT_MS + 1);
+      expect(service.status().state).toBe('offline');
+      expect(warn).toHaveBeenCalled();
+      updater.gate = null;                                  // the network is back
+      await service.checkNow();
+      expect(updater.checks).toBe(2);                       // a second check really started
+      expect(service.status().state).toBe('up-to-date');
+    } finally { vi.useRealTimers(); }
+  });
+  it('a check that finishes in time is not affected by the timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const { service, updater } = make();
+      service.start(); await vi.advanceTimersByTimeAsync(0);
+      expect(service.status().state).toBe('up-to-date');
+      await vi.advanceTimersByTimeAsync(UPDATE_CHECK_TIMEOUT_MS * 2);
+      expect(service.status().state).toBe('up-to-date');   // the late timer did not flip it to offline
+      expect(updater.checks).toBe(1);
+    } finally { vi.useRealTimers(); }
   });
 });
