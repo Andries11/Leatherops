@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.0 - 2026-11-28
+
+- Auto-update from public GitHub Releases, with a what's-new notice (#32)
+- Fix the Release workflow: create the tag through the Release API, not git push (#35)
+
 ## v0.2.0 - 2026-11-28
 
 - Release flow without direct pushes to protected branches (#22)
