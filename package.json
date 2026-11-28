@@ -15,7 +15,8 @@
     "dist": "npm run build && electron-builder --win --publish never",
     "test:e2e": "node tests/e2e/e2e.mjs",
     "seed:demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-demo-data.mjs",
-    "verify:pins": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-action-pins.ts"
+    "verify:pins": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-action-pins.ts",
+    "smoke": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/smoke/run.ts"
   },
   "build": {
     "appId": "com.leatherquoting.app",
