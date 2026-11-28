@@ -194,10 +194,19 @@ describe('§6.3(c) totals are kept together', () => {
 
 describe('§6.3(b)(c)(d) totals behave at EVERY item count, including right at a page break', () => {
   // Fixed fixtures can accidentally leave plenty of room, so sweep 1..70 items to force the totals block against every possible page end.
-  it('for 1 to 70 items: totals stay together on one page, inside the safe area, and never overlap anything', async () => {
+  // The sweep is split into ranges so that each test stays well inside vitest's default 5 s limit on the slow Windows runner (issue #25);
+  // the guard test below proves that together the ranges still cover every count from 1 to 70 exactly once.
+  const SWEEP_RANGES: [from: number, to: number][] = [[1, 14], [15, 28], [29, 42], [43, 56], [57, 70]];
+
+  it('the sweep ranges cover every item count from 1 to 70 exactly once', () => {
+    const covered = SWEEP_RANGES.flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, i) => from + i));
+    expect(covered).toEqual(Array.from({ length: 70 }, (_, i) => i + 1));
+  });
+
+  it.each(SWEEP_RANGES)('for %i to %i items: totals stay together on one page, inside the safe area, and never overlap anything', async (from, to) => {
     const app = memoryApp();
     const c = app.customerService.create({ name: 'Sweep Customer', companyName: '', phone: '', email: '', billingAddress: '1 Road', shippingAddress: '' });
-    for (let n = 1; n <= 70; n++) {
+    for (let n = from; n <= to; n++) {
       const items = Array.from({ length: n }, (_, i) => ({ name: `Item ${i + 1}`, unitPrice: '10', quantity: '1' }));
       const q = app.quoteService.createDraft({ customerId: c.id, quoteDate: '2026-03-01', discountType: 'FIXED', discountValue: '5', items });
       const pages = await readPdf((await app.pdfService.renderQuote(q.id)).data);
