@@ -50,7 +50,8 @@
 Added after the v0.2.0 release failure, where wrong claims came from local state, a guessed cause, and an unproven assumption.
 - **Ask the source of truth, not local state.** For anything about GitHub (tags, branches, releases, PR and CI state, settings) use the GitHub API or
   `git ls-remote`. Never use local refs (`git tag -l`, `git branch`, local `origin/*`), which can be stale or hold things that never reached GitHub.
-  Quote the command output when you report it.
+  Quote the command output when you report it. **If GitHub cannot be reached, say so and report the result as unverified; never fall back to local refs as
+  proof.**
 - **Leave no misleading local state.** Never create release tags locally (the Release workflow does). Delete any local-only tag or branch you create.
   At the start of a session compare local refs with the remote's and treat any difference as a warning.
 - **Read what actually ran before explaining a failure.** Get the failing log and the exact commands and settings it used, and base the cause on them.
