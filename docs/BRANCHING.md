@@ -46,6 +46,25 @@ Closing the PR closes the issue, so the closed-issue list is a readable history 
    It runs type-check and tests first, pushes **only that branch**, and leaves your checkout where it was.
 2. On GitHub open a **pull request `22-release-v0.3.0` → `master`** titled `Release v0.3.0` and choose **Squash and merge**.
    (The `release-gate` check refuses the PR if the version was not bumped or the changelog entry is missing.)
+
+   **Release notes for the people who use the app (#33).** The script drafts the changelog entry from commit titles, which are written for developers.
+   Before the release PR is opened, add a plain-language section at the TOP of that entry, written for workshop staff (no ticket numbers, no jargon):
+
+   ```
+   ## v0.4.0 - 2026-12-01
+
+   **What's new for you**
+
+   - You can now pick a unit from a list when making a quote.
+   - Backups are now a single file with the date and time in the name.
+
+   **Technical changes**
+
+   - (the drafted commit lines stay here)
+   ```
+
+   The app's "Updated to version X" window shows ONLY the "What's new for you" lines when they exist. Without that section it shows the drafted lines cleaned up
+   (ticket numbers and `fix:`/`feat:` removed, `docs:`/`chore:`/`test:`/`ci:`/`build:`/`refactor:`/`dev:`/`style:` lines hidden), but hand-written notes are always clearer.
 3. That is all. The **Release** workflow tags the commit `v0.3.0`, builds the Windows installer and publishes the GitHub Release. It pushes only a tag.
 
 Why a branch from `master` and not `dev` → `master`: after a squash merge, `dev` and `master` have different histories, and a `dev` → `master` PR would
