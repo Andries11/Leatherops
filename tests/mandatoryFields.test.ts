@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { memoryApp, customerInput, productInput } from './helpers';
 import type { QuoteInput } from '../src/domain/types';
 
-// Ticket #51, owner decisions: Issue needs a customer, a subject, an expected production time and a production unit.
+// Ticket #51, owner decisions: Issue needs a customer, an expected production time and a production unit. The SUBJECT STAYS OPTIONAL
+// (owner correction on PR #66: "Subject is not mandatory").
 // A quote PDF (preview or save) needs a customer. "Save draft" needs none of them (it is a draft).
 function draftWith(over: Partial<QuoteInput> = {}, withCustomer = true) {
   const app = memoryApp();
@@ -21,16 +22,15 @@ describe('mandatory quote fields (#51)', () => {
     expect(draft.status).toBe('DRAFT');
   });
 
-  it('issuing works when customer, subject, production time and unit are all filled in', () => {
-    const { app, draft } = draftWith();
+  it('issuing works when customer, production time and unit are filled in, even with NO subject (subject is optional)', () => {
+    const { app, draft } = draftWith({ subject: '' });
     expect(app.quoteService.issue(draft.id).status).toBe('ISSUED');
   });
 
   it.each([
-    ['subject', { subject: '' }, 'Subject'],
     ['expected production time', { productionValue: '' }, 'Expected production time'],
     ['production unit', { productionUnit: '' }, 'Production unit'],
-    ['a subject of only spaces', { subject: '   ' }, 'Subject'],
+    ['an expected production time of only spaces', { productionValue: '   ' }, 'Expected production time'],
   ])('issuing without %s is refused and names the missing field', (_n, over, label) => {
     const { app, draft } = draftWith(over as Partial<QuoteInput>);
     expect(() => app.quoteService.issue(draft.id)).toThrow(label);
@@ -46,7 +46,8 @@ describe('mandatory quote fields (#51)', () => {
     const { app, draft } = draftWith({ subject: '', productionValue: '', productionUnit: '' }, false);
     let message = '';
     try { app.quoteService.issue(draft.id); } catch (e) { message = (e as Error).message; }
-    for (const label of ['Customer', 'Subject', 'Expected production time', 'Production unit']) expect(message).toContain(label);
+    for (const label of ['Customer', 'Expected production time', 'Production unit']) expect(message).toContain(label);
+    expect(message).not.toContain('Subject'); // never asked for
   });
 
   it('a quote PDF (preview or save) is refused without a customer, and works with one', async () => {

@@ -185,13 +185,16 @@ await step('shows a friendly error and keeps the data when the input is invalid'
   await win.waitForSelector('.totals-host:has-text("R4,050.00")');
 });
 
-await step('mandatory fields (#51): the labels carry *, and Issue with a blank subject is refused with a message naming it (no confirm window)', async () => {
-  for (const f of ['Subject', 'Expected production time', 'Production unit']) assert.ok(await win.locator(`label:has-text("${f} *")`).count() >= 1, `${f} is marked required`);
-  assert.equal(await win.inputValue('#qb-subject'), '');
+await step('mandatory fields (#51): Customer, production time and unit carry *; Subject does NOT; a blank unit blocks Issue with a message and no confirm window', async () => {
+  for (const f of ['Expected production time', 'Production unit']) assert.ok(await win.locator(`label:has-text("${f} *")`).count() >= 1, `${f} is marked required`);
+  assert.equal(await win.locator('label:has-text("Subject *")').count(), 0, 'Subject is optional, so no *');
+  assert.equal(await win.inputValue('#qb-subject'), '', 'the flow below issues a quote with NO subject');
+  const unit = await win.inputValue('#qb-productionUnit');
+  await win.fill('#qb-productionUnit', '');
   await win.click('.actions button:has-text("Issue quote")');
-  await win.waitForSelector('.toast-err:has-text("Subject")');
+  await win.waitForSelector('.toast-err:has-text("Production unit")');
   assert.equal(await win.locator('.modal').count(), 0, 'no confirm window opens for an incomplete quote');
-  await win.fill('#qb-subject', 'Belts for the spring range');
+  await win.fill('#qb-productionUnit', unit);
 });
 
 await step('issues the quote, locking it', async () => {

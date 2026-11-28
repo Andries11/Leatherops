@@ -53,7 +53,6 @@ export class QuoteService {
     // Owner decision (#51): these are mandatory to ISSUE. A draft may still be saved without them.
     const missing = [
       q.customerId == null ? 'Customer' : null,
-      q.subject.trim() ? null : 'Subject',
       q.productionValue.trim() ? null : 'Expected production time',
       q.productionUnit.trim() ? null : 'Production unit',
     ].filter((m): m is string => m !== null);
