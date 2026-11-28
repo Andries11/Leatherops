@@ -1,4 +1,5 @@
 import { View, AppContext } from '../core/View.js';
+import { unsavedQuotes } from '../core/UnsavedQuotes.js';
 import { h, clear, debounce, money, todayIso, trashIcon } from '../core/dom.js';
 import { FormBuilder } from '../core/FormBuilder.js';
 import { Modal } from '../core/Modal.js';
@@ -82,7 +83,29 @@ export class QuoteBuilderView extends View {
     this.f.discountType.addEventListener('change', this.recalc);
     if (q && q.items.length) for (const it of q.items) this.addRow(it);
     else this.addRow();
+    const kept = unsavedQuotes.get(this.key);
+    if (kept) { this.restore(kept); this.ctx.notify.success('Your unsaved quote was restored.'); }
+    // Remember every edit, so leaving this screen does not lose the quote (#46).
+    root.addEventListener('input', () => this.remember());
+    root.addEventListener('change', () => this.remember());
     void this.updateTotals();
+  }
+
+  // ---- keeping an unsaved quote while the user visits other screens (#46) ----
+
+  private get key(): string { return this.quoteId ? `edit:${this.quoteId}` : 'new'; }
+  private remember(): void { unsavedQuotes.set(this.key, this.collect()); }
+
+  private restore(d: QuoteInputDto): void {
+    const set = (k: string, v: string) => { this.f[k].value = v; };
+    set('subject', d.subject ?? ''); set('quoteDate', d.quoteDate); set('expiryDate', d.expiryDate ?? '');
+    set('productionValue', d.productionValue ?? ''); set('productionUnit', d.productionUnit ?? '');
+    set('discountType', d.discountType); set('discountValue', d.discountValue ?? '0'); set('notes', d.notes ?? ''); set('terms', d.terms ?? '');
+    this.customerSel.value = d.customerId != null && this.customers.some(c => c.id === d.customerId) ? String(d.customerId) : '';
+    this.itemsHost.replaceChildren(); this.rows = [];
+    for (const it of d.items.length ? d.items : [null]) {
+      this.addRow(it ? { productId: it.productId, productNameSnapshot: it.name, descriptionSnapshot: it.description, unitLabelSnapshot: it.unitLabel, quantity: it.quantity, unitPrice: it.unitPrice } as never : undefined);
+    }
   }
 
   // ---- UI pieces ----
@@ -125,7 +148,7 @@ export class QuoteBuilderView extends View {
     const price = h('input', { type: 'number', step: '0.01', min: '0', 'aria-label': 'Unit price', value: item?.unitPrice ?? '', oninput: this.recalc });
     const total = h('span', { class: 'num line-total' }, '');
     // A white button with a red dustbin. It is hidden (see syncRemoveButtons) while there is only one item, because the last item cannot be removed.
-    const remove = h('button', { class: 'btn btn-small btn-remove', type: 'button', 'aria-label': 'Remove item', title: 'Remove this item', onclick: () => { if (this.rows.length > 1) { row.el.remove(); this.rows = this.rows.filter(r => r !== row); this.syncRemoveButtons(); void this.updateTotals(); } } }, trashIcon());
+    const remove = h('button', { class: 'btn btn-small btn-remove', type: 'button', 'aria-label': 'Remove item', title: 'Remove this item', onclick: () => { if (this.rows.length > 1) { row.el.remove(); this.rows = this.rows.filter(r => r !== row); this.syncRemoveButtons(); this.remember(); void this.updateTotals(); } } }, trashIcon());
     const row: Row = { el: h('div', { class: 'item-row' }, cell(name), cell(desc), cell(qty), cell(unit), cell(price), total, remove), name, desc, qty, unit, price, total };
     this.rows.push(row);
     this.itemsHost.append(row.el);
@@ -225,6 +248,7 @@ export class QuoteBuilderView extends View {
     const saved = await this.attempt(() => this.quoteId ? this.s.quotes.update(this.quoteId, dto) : this.s.quotes.create(dto));
     if (saved) {
       if (!this.quoteId) history.replaceState(null, '', `#/quotes/${saved.id}/edit`); // stay on this screen, now bound to the saved draft
+      unsavedQuotes.drop('new', `edit:${saved.id}`); // the saved draft is now the truth (#46)
       this.quoteId = saved.id;
       this.ctx.notify.success(`Draft ${saved.quoteNumber} saved.`);
     }
@@ -243,7 +267,7 @@ export class QuoteBuilderView extends View {
     if (!saved) return;
     if (!await Modal.confirm('Issue this quote?', 'Once issued, the prices and customer details are locked and the quote can no longer be edited.', 'Issue quote')) return;
     const q = await this.attempt(() => this.s.quotes.issue(saved.id));
-    if (q) { this.ctx.notify.success(`${q.quoteNumber} issued.`); this.ctx.router.go(`/quotes/${q.id}`); }
+    if (q) { unsavedQuotes.drop('new', `edit:${q.id}`); this.ctx.notify.success(`${q.quoteNumber} issued.`); this.ctx.router.go(`/quotes/${q.id}`); }
   }
 }
 
