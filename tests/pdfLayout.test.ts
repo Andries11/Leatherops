@@ -165,7 +165,8 @@ describe('§6.3(a) item-table header repeats on continuation pages', () => {
       const rows = p.items.filter(i => /^Item \d+$/.test(i.str));
       if (rows.length === 0) continue;
       const topRow = Math.max(...rows.map(r => r.y));
-      for (const heading of ['Item & Description', 'Qty', 'Rate', 'Amount']) {
+      // The column is headed "Price" by the owner's decision (ticket #49); the original specification section 6 says "rate".
+      for (const heading of ['Item & Description', 'Qty', 'Price', 'Amount']) {
         const h = p.items.find(i => i.str === heading);
         expect(h, `page ${n + 1} is missing heading "${heading}"`).toBeDefined();
         expect(h!.y, `page ${n + 1}: "${heading}" must be above the first item row`).toBeGreaterThan(topRow);

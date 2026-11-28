@@ -1,5 +1,5 @@
 import { View, AppContext } from '../core/View.js';
-import { h, clear, debounce, money, todayIso } from '../core/dom.js';
+import { h, clear, debounce, money, todayIso, trashIcon } from '../core/dom.js';
 import { FormBuilder } from '../core/FormBuilder.js';
 import { Modal } from '../core/Modal.js';
 import { CUSTOMER_FIELDS } from './CustomersView.js';
@@ -61,7 +61,7 @@ export class QuoteBuilderView extends View {
         field('productionUnit', 'Production unit', input('text', q?.productionUnit ?? '', { placeholder: 'days / weeks' })))),
       h('section', { class: 'panel' }, h('h2', {}, 'Items'),
         h('datalist', { id: 'product-list' }, ...this.products.map(p => h('option', { value: p.name }))),
-        h('div', { class: 'item-head' }, h('span', {}, 'Item'), h('span', {}, 'Description'), h('span', {}, 'Qty'), h('span', {}, 'Unit'), h('span', {}, 'Rate'), h('span', { class: 'num' }, 'Amount'), h('span', {})),
+        h('div', { class: 'item-head' }, h('span', {}, 'Item'), h('span', {}, 'Description'), h('span', {}, 'Qty'), h('span', {}, 'Unit'), h('span', {}, 'Price'), h('span', { class: 'num' }, 'Amount'), h('span', {})),
         this.itemsHost, h('button', { class: 'btn btn-small', type: 'button', onclick: () => this.addRow() }, '+ Add item')),
       h('section', { class: 'panel' }, h('div', { class: 'form-grid' },
         field('discountType', 'Discount', this.select([['NONE', 'No discount'], ['FIXED', 'Fixed amount'], ['PERCENT', 'Percentage']], q?.discountType ?? 'NONE')),
@@ -120,11 +120,16 @@ export class QuoteBuilderView extends View {
     const unit = h('input', { type: 'text', 'aria-label': 'Unit', value: item?.unitLabelSnapshot ?? 'each', oninput: this.recalc });
     const price = h('input', { type: 'number', step: '0.01', min: '0', 'aria-label': 'Unit price', value: item?.unitPrice ?? '', oninput: this.recalc });
     const total = h('span', { class: 'num line-total' }, '');
-    const remove = h('button', { class: 'btn btn-small', type: 'button', 'aria-label': 'Remove item', onclick: () => { if (this.rows.length > 1) { row.el.remove(); this.rows = this.rows.filter(r => r !== row); void this.updateTotals(); } } }, '✕');
+    // A white button with a red dustbin. It is hidden (see syncRemoveButtons) while there is only one item, because the last item cannot be removed.
+    const remove = h('button', { class: 'btn btn-small btn-remove', type: 'button', 'aria-label': 'Remove item', title: 'Remove this item', onclick: () => { if (this.rows.length > 1) { row.el.remove(); this.rows = this.rows.filter(r => r !== row); this.syncRemoveButtons(); void this.updateTotals(); } } }, trashIcon());
     const row: Row = { el: h('div', { class: 'item-row' }, cell(name), cell(desc), cell(qty), cell(unit), cell(price), total, remove), name, desc, qty, unit, price, total };
     this.rows.push(row);
     this.itemsHost.append(row.el);
+    this.syncRemoveButtons();
   }
+
+  /** With one item there is nothing to remove, so the dustbin is hidden (kept in the layout so the columns do not shift). */
+  private syncRemoveButtons(): void { this.itemsHost.classList.toggle('single', this.rows.length <= 1); }
 
   /** Picking a saved product fills its CURRENT defaults; the user may then override any field for this quote only. */
   private onNameChange(row: Row): void {

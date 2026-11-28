@@ -44,6 +44,12 @@ await step('saves business settings', async () => {
   await win.waitForSelector('.toast-ok:has-text("Settings saved")');
 });
 
+await step('the window title bar shows the app name AND version (#59)', async () => {
+  const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
+  const title = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle());
+  assert.ok(title.endsWith(`Leather Quoting System v${version}`), `the title bar should end with the name and version, but is "${title}"`);
+});
+
 await step('a FRESH install shows no "what\'s new" window', async () => {
   assert.equal(await win.locator('.modal').count(), 0);
   assert.equal(JSON.parse(readFileSync(join(userData, 'data', 'preferences.json'), 'utf8')).lastSeenVersion.length > 0, true, 'the current version was recorded silently');
@@ -110,6 +116,31 @@ await step('builds a quote: product fills defaults, discount calculates, totals 
   await win.click('.item-row:nth-child(2) button[aria-label="Remove item"]');
   assert.equal(await win.locator('.item-row').count(), 1);
   await shot(win, '03-quote-builder');
+});
+
+await step('item list: the heading says Price; the remove button is hidden for ONE item and is a white button with a red dustbin (no X) for two or more', async () => {
+  const head = await win.textContent('.item-head');
+  assert.match(head, /Price/); assert.doesNotMatch(head, /\bRate\b/);
+  assert.equal(await win.locator('.item-row').count(), 1);
+  assert.equal(await win.locator('.item-row button[aria-label="Remove item"]').first().isVisible(), false, 'no remove button with a single item');
+  await win.click('button:has-text("+ Add item")');
+  assert.equal(await win.locator('.item-row').count(), 2);
+  const buttons = win.locator('.item-row button[aria-label="Remove item"]');
+  assert.equal(await buttons.count(), 2);
+  for (let i = 0; i < 2; i++) {
+    const b = buttons.nth(i);
+    assert.equal(await b.isVisible(), true, `remove button ${i + 1} is visible with two items`);
+    assert.equal((await b.textContent()).trim(), '', 'no X or any other text in the button');
+    assert.equal(await b.locator('svg').count(), 1, 'it holds a dustbin icon');
+    const look = await b.evaluate(el => { const cs = getComputedStyle(el); return { bg: cs.backgroundColor, color: cs.color }; });
+    assert.equal(look.bg, 'rgb(255, 255, 255)', 'white button');
+    const [r, g, bl] = look.color.match(/\d+/g).map(Number);
+    assert.ok(r >= 150 && g <= 90 && bl <= 90, `the icon is red, but its colour is ${look.color}`);
+  }
+  await shot(win, '03b-item-dustbin');
+  await buttons.nth(1).click();
+  assert.equal(await win.locator('.item-row').count(), 1);
+  assert.equal(await win.locator('.item-row button[aria-label="Remove item"]').first().isVisible(), false, 'hidden again with one item');
 });
 
 await step('adds a customer inline without losing the quote being built', async () => {
