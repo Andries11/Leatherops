@@ -30,7 +30,7 @@ a { color: var(--brown); }
 .actions.sticky { position: sticky; bottom: -70px; background: linear-gradient(transparent, var(--cream) 30%); padding: 18px 0 8px; }
 
 .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; margin-bottom: 16px; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-bottom: 18px; }
 .card { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
 .card-n { font-size: 32px; font-weight: 700; color: var(--brown); }
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
