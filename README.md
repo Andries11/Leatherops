@@ -60,6 +60,9 @@ The renderer is sandboxed (`contextIsolation`, no Node access); it can only call
 - **Totals are recalculated in the service** on every save and issue; the UI is never trusted.
 - **Backups are validated** before the live database is replaced, and a safety copy is kept.
 
+## Branches and versions
+`master` = released snapshot, one tagged commit per version. `dev` = daily work. See [docs/BRANCHING.md](docs/BRANCHING.md).
+
 ## Where is my data?
 `%APPDATA%\Leather Quoting System\data\` (database `leather-quoting.sqlite`, `logs\app.log`, `logos\`).
 Default PDF/backup folders: `Documents\Leather Quoting\Exports` and `\Backups`. Use *Backup & restore* in the app.

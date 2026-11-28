@@ -3,7 +3,7 @@ name: CI
 # Free for public repositories; private repositories use the monthly free minutes.
 on:
   push:
-    branches: [main]
+    branches: [master, dev]
   pull_request:
   workflow_dispatch:
 
