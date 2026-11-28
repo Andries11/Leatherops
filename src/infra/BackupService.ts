@@ -1,5 +1,7 @@
 import BetterSqlite3 from 'better-sqlite3';
-import { copyFileSync, existsSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Database } from './Database';
 import { LATEST_SCHEMA_VERSION } from './migrations';
 import { Logger } from './Logger';
@@ -14,6 +16,10 @@ export class BackupService {
   async createBackup(destination: string): Promise<void> {
     if (existsSync(destination)) rmSync(destination);
     await this.db.raw.backup(destination);
+    // The live database runs in WAL mode and the copy keeps that setting, which makes SQLite create -shm and -wal files beside it
+    // whenever it is opened (#58). Switch the copy to a plain single-file journal so a backup is ONE self-contained file.
+    const copy = new BetterSqlite3(destination);
+    try { copy.pragma('journal_mode = DELETE'); } finally { copy.close(); }
     this.logger.info('backup created', { destination });
   }
 
@@ -21,8 +27,12 @@ export class BackupService {
   validateBackup(file: string): void {
     if (!existsSync(file)) throw new ValidationError('Backup file was not found.');
     let probe: BetterSqlite3.Database | null = null;
+    // Check a temporary copy, never the user's file: opening a WAL-mode backup (older versions wrote those) creates helper files beside it (#58).
+    const scratch = mkdtempSync(join(tmpdir(), 'lq-check-'));
     try {
-      probe = new BetterSqlite3(file, { readonly: true, fileMustExist: true });
+      const checked = join(scratch, 'check.sqlite');
+      copyFileSync(file, checked);
+      probe = new BetterSqlite3(checked, { readonly: true, fileMustExist: true });
       const integrity = probe.pragma('integrity_check', { simple: true });
       if (integrity !== 'ok') throw new ValidationError('The backup file is damaged.');
       const tables = new Set((probe.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map(t => t.name));
@@ -35,21 +45,63 @@ export class BackupService {
       throw new ValidationError('This file is not a valid backup.');
     } finally {
       probe?.close();
+      rmSync(scratch, { recursive: true, force: true });
     }
   }
 
-  /** Validates first; the active data is only replaced once the backup passes. Keeps a safety copy. */
+  /**
+   * Restores a backup without ever leaving the live database replaced by something the app cannot open (review of PR #61, #80):
+   * 1. the backup is checked (validateBackup) and PROVEN to open with this app's migrations on a throwaway copy;
+   * 2. a safety copy of the live data is taken;
+   * 3. the backup is copied next to the live file and swapped in with one rename;
+   * 4. if opening it still fails, the safety copy is put back and the error says so.
+   */
   async restoreBackup(file: string): Promise<void> {
     this.validateBackup(file);
+    this.proveItOpens(file);
     const livePath = this.db.path;
-    await this.createBackup(`${livePath}.before-restore.bak`);
+    const safety = `${livePath}.before-restore.bak`;
+    const incoming = `${livePath}.restoring`;
+    await this.createBackup(safety);
     this.db.close();
     try {
+      copyFileSync(file, incoming);                       // same folder = same volume, so the rename below is a single step
       for (const ext of ['-wal', '-shm']) rmSync(livePath + ext, { force: true });
-      copyFileSync(file, livePath);
-    } finally {
-      this.db.open(); // reopens and migrates older backups forward
+      renameSync(incoming, livePath);
+      this.db.open();                                     // reopens and migrates older backups forward
+    } catch (e) {
+      this.logger.error('restore failed, putting the safety copy back', e);
+      rmSync(incoming, { force: true });
+      this.putBack(safety, livePath);
+      throw new ValidationError('The backup could not be restored. Your previous data was put back.');
     }
     this.logger.info('backup restored', { file });
+  }
+
+  /** Opens a throwaway copy of the backup with the application's own migrations and reads every required table. Nothing live is touched. */
+  private proveItOpens(file: string): void {
+    const scratch = mkdtempSync(join(tmpdir(), 'lq-restore-'));
+    try {
+      const copy = join(scratch, 'check.sqlite');
+      copyFileSync(file, copy);
+      const probe = new Database(copy, this.logger);
+      try {
+        probe.open();
+        for (const t of REQUIRED_TABLES) probe.raw.prepare(`SELECT count(*) FROM "${t}"`).get();
+      } finally { probe.close(); }
+    } catch (e) {
+      this.logger.warn('backup refused: it cannot be opened by this version', { error: e instanceof Error ? e.message : String(e) });
+      throw new ValidationError('This backup could not be opened by this version of the app, so nothing was changed.');
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  }
+
+  /** Puts the pre-restore safety copy back as the live database and reopens it. */
+  private putBack(safety: string, livePath: string): void {
+    this.db.close();
+    for (const ext of ['-wal', '-shm']) rmSync(livePath + ext, { force: true });
+    copyFileSync(safety, livePath);
+    this.db.open();
   }
 }

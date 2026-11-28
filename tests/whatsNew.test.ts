@@ -74,14 +74,14 @@ describe('N2 updated: the changes since the version the user last saw', () => {
   it('one version up (0.2.0 -> 0.3.0): reports 0.3.0 with its change list', () => {
     const prefs = prefsAt(tmp()); prefs.update({ lastSeenVersion: '0.2.0' });
     expect(svc(prefs, '0.3.0').pending()).toEqual({
-      fromVersion: '0.2.0', toVersion: '0.3.0', entries: [{ version: '0.3.0', date: '2026-12-01', changes: ['Auto-update (#31)'] }],
+      fromVersion: '0.2.0', toVersion: '0.3.0', entries: [{ version: '0.3.0', date: '2026-12-01', changes: ['Auto-update'] }], // #33: users see the friendly text, without "(#31)"
     });
   });
   it('several versions skipped (0.2.0 -> 0.4.0): lists both 0.4.0 and 0.3.0, newest first', () => {
     const prefs = prefsAt(tmp()); prefs.update({ lastSeenVersion: '0.2.0' });
     const p = svc(prefs, '0.4.0').pending()!;
     expect(p.entries.map(e => e.version)).toEqual(['0.4.0', '0.3.0']);
-    expect(p.entries[0].changes).toEqual(['Add a Support screen (#40)', 'Fix invoice due dates (#41)']);
+    expect(p.entries[0].changes).toEqual(['Add a Support screen', 'Fix invoice due dates']); // #33: ticket numbers are not shown to users
   });
   it('does not list versions newer than the running one', () => {
     const prefs = prefsAt(tmp()); prefs.update({ lastSeenVersion: '0.2.0' });
@@ -98,7 +98,7 @@ describe('N3 fresh installs vs existing installs that never recorded a version',
   it('an EXISTING install with no recorded version is treated as an upgrade and shows only the current version\'s changes', () => {
     const prefs = prefsAt(tmp());
     expect(svc(prefs, '0.3.0', { existing: true }).pending()).toEqual({
-      fromVersion: null, toVersion: '0.3.0', entries: [{ version: '0.3.0', date: '2026-12-01', changes: ['Auto-update (#31)'] }],
+      fromVersion: null, toVersion: '0.3.0', entries: [{ version: '0.3.0', date: '2026-12-01', changes: ['Auto-update'] }], // #33: users see the friendly text, without "(#31)"
     });
   });
 });

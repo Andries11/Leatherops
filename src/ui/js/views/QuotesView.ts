@@ -24,11 +24,14 @@ export class QuotesView extends View {
   private async reload(): Promise<void> {
     const quotes = await this.attempt(() => this.s.quotes.search(this.query, this.status));
     if (!quotes) return;
+    // Only issued quotes carry a frozen customer copy; a draft shows its live customer's name (#56).
+    const customers = await this.attempt(() => this.s.customers.search('', true));
+    const names = new Map((customers ?? []).map(c => [c.id, c.name]));
     clear(this.tbody);
     if (!quotes.length) this.tbody.append(h('tr', {}, h('td', { colspan: 6, class: 'empty' }, 'No quotes found.')));
     for (const q of quotes) {
       this.tbody.append(h('tr', { tabindex: 0, onclick: () => this.ctx.router.go(`/quotes/${q.id}`), onkeydown: (e: Event) => { if ((e as KeyboardEvent).key === 'Enter') this.ctx.router.go(`/quotes/${q.id}`); } },
-        h('td', {}, h('strong', {}, q.quoteNumber)), h('td', {}, q.customerSnapshot?.name ?? ''), h('td', {}, q.subject), h('td', {}, q.quoteDate), h('td', {}, statusBadge(q.status)), h('td', { class: 'num' }, money(q.finalTotal, q.currencyCode))));
+        h('td', {}, h('strong', {}, q.quoteNumber)), h('td', {}, q.customerSnapshot?.name ?? (q.customerId != null ? names.get(q.customerId) : undefined) ?? ''), h('td', {}, q.subject), h('td', {}, q.quoteDate), h('td', {}, statusBadge(q.status)), h('td', { class: 'num' }, money(q.finalTotal, q.currencyCode))));
     }
   }
 }

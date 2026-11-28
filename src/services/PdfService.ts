@@ -5,7 +5,7 @@ import { SettingsRepository } from '../repositories/SettingsRepository';
 import { DocumentModelBuilder } from '../pdf/DocumentModelBuilder';
 import { QuotePdfRenderer } from '../pdf/QuotePdfRenderer';
 import { InvoicePdfRenderer } from '../pdf/InvoicePdfRenderer';
-import { NotFoundError } from '../domain/errors';
+import { NotFoundError, ValidationError } from '../domain/errors';
 import type { DocumentViewModel } from '../pdf/DocumentViewModel';
 
 export interface PdfResult { fileName: string; data: Buffer }
@@ -25,6 +25,7 @@ export class PdfService {
   quoteModel(quoteId: number): DocumentViewModel {
     const q = this.quotes.get(quoteId);
     if (!q) throw new NotFoundError('Quote', quoteId);
+    if (q.customerId == null && !q.customerSnapshot) throw new ValidationError('Select a customer before previewing or saving the PDF.', 'customerId'); // owner decision (#51)
     const live = q.customerId != null ? this.customers.get(q.customerId) : null;
     return this.builder.forQuote(q, this.settings.get(), live);
   }

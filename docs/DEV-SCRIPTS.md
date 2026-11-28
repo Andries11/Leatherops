@@ -1,0 +1,13 @@
+# Dev helper scripts
+
+Small bash scripts for steps that are repeated on every ticket. They print short output, use only the GitHub REST API, and keep the rules in `CLAUDE.md`: PRs always target `dev`, nothing is pushed or merged to `master`/`main`/`dev`, no force-push, no tags, and there is deliberately **no merge script** (the owner merges).
+
+| Script | Does | Example |
+|---|---|---|
+| `scripts/dev/new-ticket.sh` | Logs an issue (REST) with exactly one owner label, `claude` (default) or `user`. Prints `#N url`. | `scripts/dev/new-ticket.sh "Fix X" body.md` |
+| `scripts/dev/open-pr.sh` | Pushes the current branch, opens the PR into `dev`, appends `Closes #N` and the footer if missing, switches the ticket label `claude` -> `user`. Refuses on `master`/`main`/`dev` or with uncommitted changes. | `scripts/dev/open-pr.sh 62 "Title" body.md` |
+| `scripts/dev/pr-status.sh` | One line per PR from GitHub: state, mergeable state, each check's result. Default: all open PRs into `dev`. | `scripts/dev/pr-status.sh 54 47` |
+| `scripts/dev/sync-branch.sh` | Merges `origin/dev` into the current branch; on conflict lists the files and blocks. Refuses on `master`/`main`/`dev`. | `scripts/dev/sync-branch.sh` |
+| `scripts/dev/check-all.sh` | typecheck, unit tests, `npm audit`, action pins, build, real-app e2e; one line per step, tail of any failure. `--no-e2e` skips the e2e. | `scripts/dev/check-all.sh --no-e2e` |
+
+Tested by `tests/devScripts.test.ts` (static rules). Not covered by CI: the scripts' live GitHub calls and the e2e step on Windows.
