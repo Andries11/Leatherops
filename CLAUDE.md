@@ -70,3 +70,4 @@ Added after the v0.2.0 release failure, where wrong claims came from local state
 - Repeated steps (ticket, PR, status, sync, full check) have helper scripts: see `docs/DEV-SCRIPTS.md`. There is no merge script; you never merge.
 - **File structure:** one concern per file; new e2e steps go in a NEW file under `tests/e2e/steps/`, never appended to a shared one (see `docs/STRUCTURE.md`).
 - **Database changes** follow `docs/DATABASE-CHANGES.md` (additive first, never edit a released migration, data-preservation test per migration); `tests/migrationPolicy.test.ts` enforces it.
+- **Comments:** every class and method gets a doc comment saying what it is for, with `@param` for each input and `@returns` for the output. New and changed code follows this; `tests/docComments.test.ts` enforces it for the quote builder and is where other folders are added.
