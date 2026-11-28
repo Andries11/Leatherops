@@ -1,4 +1,5 @@
 import { ValidationError } from '../domain/errors';
+import { compareVersions } from '../domain/Changelog';
 import type { Logger } from '../infra/Logger';
 import type { AppPreferences } from './AppPreferences';
 
@@ -32,11 +33,15 @@ export interface UpdateStatus {
  * - Only the installed app updates; a development run never touches the updater.
  */
 export class UpdateService {
-  private state: UpdateState;
-  private available: string | null = null;
+  /** The result of the most recent check. Whether something is downloading or already downloaded is tracked separately below. */
+  private base: UpdateState;
+  private downloading = false;
+  private available: string | null = null;        // the version being downloaded
+  private downloaded: string | null = null;       // the version whose installer is ready; it installs on quit whatever later checks say
   private progress: number | null = null;
   private inFlight: Promise<void> | null = null;
   private started = false;
+  private checkedOnce = false;
 
   constructor(
     private readonly updater: UpdaterPort,
@@ -44,17 +49,23 @@ export class UpdateService {
     private readonly logger: Logger,
     private readonly opts: { currentVersion: string; isPackaged: boolean },
   ) {
-    this.state = this.initialState();
+    this.base = this.initialState();
   }
 
-  /** Configures the updater, listens to its events, and (if enabled) checks once. Safe to call more than once. */
+  /** Configures the updater, listens to its events, and checks ONCE (if enabled and no check has happened yet). Safe to call more than once. */
   start(): void {
     this.attach();
-    if (this.opts.isPackaged && this.enabled()) void this.check();
+    if (this.opts.isPackaged && this.enabled() && !this.checkedOnce) void this.check();
   }
 
   status(): UpdateStatus {
-    return { state: this.state, enabled: this.enabled(), currentVersion: this.opts.currentVersion, availableVersion: this.available, progressPercent: this.progress, message: this.message() };
+    const state = this.state();
+    return {
+      state, enabled: this.enabled(), currentVersion: this.opts.currentVersion,
+      availableVersion: this.downloading ? this.available : this.downloaded,
+      progressPercent: this.downloading ? this.progress : this.downloaded ? 100 : null,
+      message: this.message(state),
+    };
   }
 
   /** The user pressed "Check now": works even when automatic checking is off. */
@@ -64,14 +75,15 @@ export class UpdateService {
     return this.status();
   }
 
-  /** Called from the renderer, so the value is untrusted. */
+  /** Called from the renderer, so the value is untrusted. Turning it ON (from off) checks now; setting what it already is does nothing. */
   setEnabled(enabled: unknown): UpdateStatus {
     if (typeof enabled !== 'boolean') throw new ValidationError('Invalid setting.');
     this.attach();
+    const was = this.enabled();
     this.prefs.update({ autoUpdate: enabled });
     if (this.opts.isPackaged) {
-      if (!enabled) { if (this.state !== 'ready') this.state = 'disabled'; }
-      else { if (this.state === 'disabled') this.state = 'idle'; void this.check(); }
+      if (!enabled) this.base = 'disabled';
+      else if (!was) { this.base = 'idle'; void this.check(); }
     }
     return this.status();
   }
@@ -85,29 +97,53 @@ export class UpdateService {
     return this.enabled() ? 'idle' : 'disabled';
   }
 
+  /** What the user sees. A download in progress or a finished one takes precedence over the result of the latest check, so a later
+   *  "no update" or "offline" can never hide or contradict an update that is on its way. */
+  private state(): UpdateState {
+    if (!this.opts.isPackaged) return 'unavailable';
+    if (this.downloading) return 'downloading';
+    if (this.downloaded !== null) return 'ready';
+    return this.base;
+  }
+
+  /** Only a real, strictly newer major.minor.patch is ever accepted: never a downgrade, a repeat, or something unparseable. */
+  private acceptable(version: unknown, event: string): version is string {
+    const ok = typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version) && compareVersions(version, this.opts.currentVersion) > 0;
+    if (!ok) this.logger.warn('ignored an update that is not newer than the running version', { event, version: typeof version === 'string' ? version : typeof version, current: this.opts.currentVersion });
+    return ok;
+  }
+
   private attach(): void {
     if (this.started) return;
     this.started = true;
     this.updater.autoDownload = true;           // download in the background
     this.updater.autoInstallOnAppQuit = true;   // install when the app is next closed: no prompt, no forced restart
     this.updater.allowPrerelease = false;       // stable releases only
-    this.updater.allowDowngrade = false;        // never go backwards
-    this.updater.on('checking-for-update', () => { this.state = 'checking'; });
-    this.updater.on('update-available', (info: { version?: string }) => { this.state = 'downloading'; this.available = info?.version ?? null; this.progress = 0; });
-    this.updater.on('update-not-available', () => { this.state = 'up-to-date'; this.available = null; this.progress = null; });
-    this.updater.on('download-progress', (p: { percent?: number }) => { this.state = 'downloading'; this.progress = Math.max(0, Math.min(100, Math.round(Number(p?.percent) || 0))); });
-    this.updater.on('update-downloaded', (info: { version?: string }) => { this.state = 'ready'; this.available = info?.version ?? this.available; this.progress = 100; });
+    this.updater.allowDowngrade = false;        // never go backwards (also enforced below, in our own code)
+    this.updater.on('checking-for-update', () => { this.base = 'checking'; });
+    this.updater.on('update-available', (info?: { version?: unknown }) => {
+      if (!this.acceptable(info?.version, 'update-available')) return;
+      if (this.downloaded !== null && compareVersions(info!.version as string, this.downloaded) <= 0) return;   // already have this one or a newer one
+      this.downloading = true; this.available = info!.version as string; this.progress = 0;
+    });
+    this.updater.on('update-not-available', () => { this.base = 'up-to-date'; this.downloading = false; });
+    this.updater.on('download-progress', (p?: { percent?: number }) => { this.downloading = true; this.progress = Math.max(0, Math.min(100, Math.round(Number(p?.percent) || 0))); });
+    this.updater.on('update-downloaded', (info?: { version?: unknown }) => {
+      if (!this.acceptable(info?.version, 'update-downloaded')) return;
+      this.downloading = false; this.downloaded = info!.version as string; this.available = this.downloaded; this.progress = 100;
+    });
     this.updater.on('error', (e: unknown) => this.fail(e));
   }
 
   /** One check at a time; failures never escape. */
   private check(): Promise<void> {
+    this.checkedOnce = true;
     if (this.inFlight) return this.inFlight;
-    this.state = this.state === 'ready' ? 'ready' : 'checking';
+    this.base = 'checking';
     this.inFlight = (async () => {
       try {
         await this.updater.checkForUpdates();
-        if (this.state === 'checking') this.state = 'up-to-date';
+        if (this.base === 'checking') this.base = 'up-to-date';
       } catch (e) {
         this.fail(e);
       } finally {
@@ -119,19 +155,20 @@ export class UpdateService {
 
   private fail(e: unknown): void {
     this.logger.warn('update check failed', { error: e instanceof Error ? e.message : String(e) });
-    if (this.state !== 'ready') this.state = 'offline';                 // a finished download stays "ready" even if a later check fails
+    this.downloading = false;                    // an interrupted download falls back to any finished one
+    this.base = 'offline';
   }
 
-  private message(): string {
+  private message(state: UpdateState): string {
     const v = this.opts.currentVersion;
-    switch (this.state) {
+    switch (state) {
       case 'unavailable': return 'Updates only work in the installed app.';
       case 'disabled': return 'Automatic updates are switched off.';
       case 'idle': return 'Waiting to check for updates.';
       case 'checking': return 'Checking for updates…';
       case 'up-to-date': return `You have the latest version (v${v}).`;
       case 'downloading': return `Downloading version ${this.available ?? ''}${this.progress !== null ? ` (${this.progress}%)` : ''}…`.replace(/\s+…/, '…');
-      case 'ready': return `Version ${this.available} is ready. It will be installed when you close the app.`;
+      case 'ready': return `Version ${this.downloaded} is ready. It will be installed when you close the app.`;
       case 'offline': return 'Could not check for updates. This is normal when you are offline.';
     }
   }

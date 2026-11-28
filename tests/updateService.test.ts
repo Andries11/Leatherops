@@ -148,3 +148,118 @@ describe('A6 status basics', () => {
     expect(service.status()).toMatchObject({ currentVersion: '1.4.2', enabled: true, availableVersion: null, progressPercent: null });
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+// Owner review of PR #32. Requirements: "check ONCE at start", "never downgrade", and a downloaded update must stay visible and truthful.
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+describe('review 1: the check at start happens once, whatever the order of start() and setEnabled()', () => {
+  it('setEnabled(true) before start() (already on by default) does not check; start() then checks exactly once', async () => {
+    const { service, updater } = make();
+    service.setEnabled(true); await settle();
+    expect(updater.checks).toBe(0);
+    service.start(); await settle();
+    expect(updater.checks).toBe(1);
+  });
+  it('turning it on before start() when it was OFF checks once now, and start() does not check again', async () => {
+    const { service, updater } = make({ autoUpdate: false });
+    service.setEnabled(true); await settle();
+    expect(updater.checks).toBe(1);
+    service.start(); await settle();
+    expect(updater.checks).toBe(1);
+  });
+  it('calling start() twice checks once', async () => {
+    const { service, updater } = make();
+    service.start(); await settle(); service.start(); await settle();
+    expect(updater.checks).toBe(1);
+  });
+  it('setEnabled(true) when already on makes no extra check', async () => {
+    const { service, updater } = make();
+    service.start(); await settle();
+    service.setEnabled(true); await settle();
+    expect(updater.checks).toBe(1);
+  });
+  it('switching it off and on again checks once more (a deliberate action)', async () => {
+    const { service, updater } = make();
+    service.start(); await settle();
+    service.setEnabled(false); service.setEnabled(true); await settle();
+    expect(updater.checks).toBe(2);
+  });
+});
+
+describe('review 2: never accept a version that is not newer than the running one', () => {
+  const bad: [string, unknown][] = [['older', '0.1.0'], ['the same', '0.2.0'], ['missing', undefined], ['not a version', 'banana'], ['a pre-release', '0.3.0-beta.1'], ['empty', ''], ['a number', 42]];
+  it.each(bad)('update-available with a version that is %s is ignored and logged', async (_n, version) => {
+    const { service, updater, warn } = make({ current: '0.2.0' }); service.start(); await settle();
+    updater.emit('update-available', { version });
+    const s = service.status();
+    expect(s.state).not.toBe('downloading'); expect(s.availableVersion).toBeNull();
+    expect(warn).toHaveBeenCalled();
+  });
+  it.each(bad)('update-downloaded with a version that is %s is ignored and logged', async (_n, version) => {
+    const { service, updater, warn } = make({ current: '0.2.0' }); service.start(); await settle();
+    updater.emit('update-downloaded', { version });
+    const s = service.status();
+    expect(s.state).not.toBe('ready'); expect(s.availableVersion).toBeNull();
+    expect(warn).toHaveBeenCalled();
+  });
+  it('a missing event payload is ignored without throwing', async () => {
+    const { service, updater } = make(); service.start(); await settle();
+    expect(() => { updater.emit('update-available'); updater.emit('update-downloaded'); }).not.toThrow();
+    expect(service.status().state).not.toBe('ready');
+  });
+  it('a genuinely newer version is accepted, compared numerically (0.10.0 is newer than 0.9.0)', async () => {
+    const { service, updater } = make({ current: '0.9.0' }); service.start(); await settle();
+    updater.emit('update-available', { version: '0.10.0' });
+    expect(service.status()).toMatchObject({ state: 'downloading', availableVersion: '0.10.0' });
+    updater.emit('update-downloaded', { version: '0.10.0' });
+    expect(service.status()).toMatchObject({ state: 'ready', availableVersion: '0.10.0' });
+  });
+});
+
+describe('review 3: a downloaded update stays visible and is never contradicted by a later check', () => {
+  const ready = async (current = '0.2.0') => {
+    const m = make({ current }); m.service.start(); await settle();
+    m.updater.emit('update-available', { version: '0.3.0' }); m.updater.emit('update-downloaded', { version: '0.3.0' });
+    expect(m.service.status()).toMatchObject({ state: 'ready', availableVersion: '0.3.0' });
+    return m;
+  };
+  it('a later "no update" event does not turn it into "you have the latest version"', async () => {
+    const { service, updater } = await ready();
+    updater.emit('update-not-available', { version: '0.2.0' });
+    expect(service.status()).toMatchObject({ state: 'ready', availableVersion: '0.3.0' });
+    expect(service.status().message).toMatch(/0\.3\.0/); expect(service.status().message).toMatch(/close/i);
+  });
+  it('a later failed check (offline) leaves it ready', async () => {
+    const { service, updater } = await ready();
+    updater.emit('error', new Error('offline'));
+    expect(service.status()).toMatchObject({ state: 'ready', availableVersion: '0.3.0' });
+  });
+  it('Check now while ready stays ready, whether the check succeeds or fails', async () => {
+    const { service, updater } = await ready();
+    expect(await service.checkNow()).toMatchObject({ state: 'ready', availableVersion: '0.3.0' });
+    updater.failWith = new Error('offline');
+    expect(await service.checkNow()).toMatchObject({ state: 'ready', availableVersion: '0.3.0' });
+  });
+  it('a NEWER version appearing is shown as downloading that newer version, not as the older ready one, and becomes ready when done', async () => {
+    const { service, updater } = await ready();
+    updater.emit('update-available', { version: '0.4.0' });
+    expect(service.status()).toMatchObject({ state: 'downloading', availableVersion: '0.4.0' });
+    updater.emit('update-downloaded', { version: '0.4.0' });
+    expect(service.status()).toMatchObject({ state: 'ready', availableVersion: '0.4.0' });
+  });
+  it.each([['the same version again', '0.3.0'], ['an older one that is still newer than the running app', '0.2.5']])('%s is ignored: the ready update is not replaced', async (_n, version) => {
+    const { service, updater } = await ready();
+    updater.emit('update-available', { version });
+    expect(service.status()).toMatchObject({ state: 'ready', availableVersion: '0.3.0' });
+  });
+  it('switching automatic updates off does not cancel a ready update (it still installs on quit)', async () => {
+    const { service } = await ready();
+    expect(service.setEnabled(false)).toMatchObject({ state: 'ready', availableVersion: '0.3.0', enabled: false });
+  });
+  it('a failed download of a newer version falls back to the older ready one', async () => {
+    const { service, updater } = await ready();
+    updater.emit('update-available', { version: '0.4.0' });
+    updater.emit('error', new Error('download interrupted'));
+    expect(service.status()).toMatchObject({ state: 'ready', availableVersion: '0.3.0' });
+  });
+});
