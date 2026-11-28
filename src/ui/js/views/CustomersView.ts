@@ -1,0 +1,36 @@
+import { MasterDataView, Column } from './MasterDataView.js';
+import { FieldDef } from '../core/FormBuilder.js';
+import { h, money, statusBadge } from '../core/dom.js';
+import type { Customer } from '../types.js';
+
+export const CUSTOMER_FIELDS: FieldDef[] = [
+  { key: 'name', label: 'Name', required: true }, { key: 'companyName', label: 'Company' },
+  { key: 'phone', label: 'Phone' }, { key: 'email', label: 'Email', type: 'email' },
+  { key: 'billingAddress', label: 'Billing address', type: 'textarea', wide: true },
+  { key: 'shippingAddress', label: 'Shipping address (optional)', type: 'textarea', wide: true },
+];
+
+export class CustomersView extends MasterDataView<Customer> {
+  readonly title = 'Customers';
+  protected readonly noun = 'customer';
+  protected readonly fields = CUSTOMER_FIELDS;
+  protected readonly columns: Column<Customer>[] = [
+    { header: 'Name', cell: c => c.name }, { header: 'Company', cell: c => c.companyName }, { header: 'Phone', cell: c => c.phone }, { header: 'Email', cell: c => c.email },
+  ];
+  protected load(q: string, all: boolean) { return this.s.customers.search(q, all); }
+  protected create(v: Record<string, unknown>) { return this.s.customers.create(v); }
+  protected update(id: number, v: Record<string, unknown>) { return this.s.customers.update(id, v); }
+  protected setActive(id: number, a: boolean) { return this.s.customers.setActive(id, a); }
+
+  /** Shows prior quotes and invoices under the form (spec §4.2). */
+  protected override async extras(c: Customer): Promise<HTMLElement | null> {
+    const hist = await this.attempt(() => this.s.customers.history(c.id));
+    if (!hist) return null;
+    const link = (href: string, text: string, status: string, total: string, cur: string) =>
+      h('li', {}, h('a', { href: `#${href}` }, text), ' ', statusBadge(status), ' ', h('span', { class: 'muted' }, money(total, cur)));
+    return h('section', { class: 'history' }, h('h3', {}, 'History'),
+      hist.quotes.length + hist.invoices.length === 0 ? h('p', { class: 'muted' }, 'No quotes or invoices yet.') : h('ul', {},
+        ...hist.quotes.map(q => link(`/quotes/${q.id}`, q.quoteNumber, q.status, q.finalTotal, q.currencyCode)),
+        ...hist.invoices.map(i => link(`/invoices/${i.id}`, i.invoiceNumber, i.status, i.finalTotal, i.currencyCode))));
+  }
+}

@@ -1,0 +1,32 @@
+import { View } from '../core/View.js';
+import { h, money, statusBadge } from '../core/dom.js';
+import type { Invoice, Quote } from '../types.js';
+
+/** Home screen: opens straight here with no login. New Quote is the primary action (NFR-01). */
+export class DashboardView extends View {
+  readonly title = 'Dashboard';
+
+  async render(root: HTMLElement): Promise<void> {
+    const data = await this.attempt(() => this.s.dashboard.load());
+    const count = (c: Record<string, number>, ...keys: string[]) => keys.reduce((n, k) => n + (c[k] ?? 0), 0);
+    root.append(
+      h('header', { class: 'page-head' }, h('h1', {}, 'Dashboard'), h('a', { class: 'btn btn-primary btn-large', href: '#/quotes/new' }, '+ New Quote')),
+      h('div', { class: 'cards' },
+        this.card('Draft quotes', count(data?.quoteCounts ?? {}, 'DRAFT')),
+        this.card('Awaiting customer', count(data?.quoteCounts ?? {}, 'ISSUED')),
+        this.card('Accepted / in production', count(data?.quoteCounts ?? {}, 'ACCEPTED', 'IN_PRODUCTION', 'COMPLETED')),
+        this.card('Unpaid invoices', count(data?.invoiceCounts ?? {}, 'ISSUED', 'PARTIALLY_PAID', 'OVERDUE'))),
+      h('div', { class: 'two-col' },
+        this.recent('Recent quotes', (data?.recentQuotes ?? []).map((q: Quote) => this.row(`/quotes/${q.id}`, q.quoteNumber, q.customerSnapshot?.name ?? '—', q.status, q.finalTotal, q.currencyCode))),
+        this.recent('Recent invoices', (data?.recentInvoices ?? []).map((i: Invoice) => this.row(`/invoices/${i.id}`, i.invoiceNumber, i.customerSnapshot.name, i.status, i.finalTotal, i.currencyCode)))),
+    );
+  }
+
+  private card(label: string, n: number) { return h('div', { class: 'card' }, h('div', { class: 'card-n' }, String(n)), h('div', { class: 'muted' }, label)); }
+  private recent(title: string, rows: HTMLElement[]) {
+    return h('section', { class: 'panel' }, h('h2', {}, title), rows.length ? h('ul', { class: 'list' }, ...rows) : h('p', { class: 'muted' }, 'Nothing yet.'));
+  }
+  private row(href: string, number: string, who: string, status: string, total: string, cur: string) {
+    return h('li', {}, h('a', { href: `#${href}` }, h('strong', {}, number), ' ', who), statusBadge(status), h('span', { class: 'num' }, money(total, cur)));
+  }
+}

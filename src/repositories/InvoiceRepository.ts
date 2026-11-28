@@ -1,0 +1,58 @@
+import { BaseRepository } from './BaseRepository';
+import { parseJson, toJson } from './DocumentRows';
+import type { CustomerSnapshot, DocumentItem, Invoice, InvoiceStatus, SellerSettings } from '../domain/types';
+
+type Row = Omit<Invoice, 'items' | 'customerSnapshot' | 'sellerSnapshot'> & { customerSnapshot: string; sellerSnapshot: string };
+export type NewInvoice = Omit<Invoice, 'id' | 'items' | 'createdAt' | 'updatedAt'>;
+
+export class InvoiceRepository extends BaseRepository {
+  insert(inv: NewInvoice, items: Omit<DocumentItem, 'id'>[]): number {
+    const now = this.now();
+    const info = this.db.prepare(`INSERT INTO invoice (invoiceNumber, sourceQuoteId, customerId, invoiceDate, dueDate, status, paymentTerms, subject,
+      discountType, discountValue, discountAmount, subtotal, paymentMade, finalTotal, balanceDue, currencyCode, notes, terms, customerSnapshot, sellerSnapshot, createdAt, updatedAt)
+      VALUES (@invoiceNumber, @sourceQuoteId, @customerId, @invoiceDate, @dueDate, @status, @paymentTerms, @subject,
+      @discountType, @discountValue, @discountAmount, @subtotal, @paymentMade, @finalTotal, @balanceDue, @currencyCode, @notes, @terms, @customerSnapshot, @sellerSnapshot, @now, @now)`)
+      .run({ ...inv, customerSnapshot: toJson(inv.customerSnapshot), sellerSnapshot: toJson(inv.sellerSnapshot), now });
+    const id = Number(info.lastInsertRowid);
+    const ins = this.db.prepare(`INSERT INTO invoice_item (invoiceId, position, productId, productNameSnapshot, descriptionSnapshot, unitLabelSnapshot, quantity, unitPrice, lineTotal)
+      VALUES (@invoiceId, @position, @productId, @productNameSnapshot, @descriptionSnapshot, @unitLabelSnapshot, @quantity, @unitPrice, @lineTotal)`);
+    for (const it of items) ins.run({ ...it, invoiceId: id });
+    return id;
+  }
+
+  get(id: number): Invoice | null {
+    const r = this.db.prepare('SELECT * FROM invoice WHERE id = ?').get(id) as Row | undefined;
+    return r ? this.hydrate(r) : null;
+  }
+
+  getBySourceQuote(quoteId: number): Invoice | null {
+    const r = this.db.prepare('SELECT * FROM invoice WHERE sourceQuoteId = ?').get(quoteId) as Row | undefined;
+    return r ? this.hydrate(r) : null;
+  }
+
+  /** Search by number, customer, status and source quote number (spec §7). */
+  search(text = '', status?: InvoiceStatus): Invoice[] {
+    const rows = this.db.prepare(`SELECT i.* FROM invoice i JOIN quote q ON q.id = i.sourceQuoteId
+      WHERE (i.invoiceNumber LIKE @q ESCAPE '\\' OR q.quoteNumber LIKE @q ESCAPE '\\' OR i.customerSnapshot LIKE @q ESCAPE '\\')
+      AND (@status IS NULL OR i.status = @status) ORDER BY i.id DESC LIMIT 500`).all({ q: this.like(text), status: status ?? null }) as Row[];
+    return rows.map(r => this.hydrate(r));
+  }
+
+  forCustomer(customerId: number): Invoice[] {
+    return (this.db.prepare('SELECT * FROM invoice WHERE customerId = ? ORDER BY id DESC').all(customerId) as Row[]).map(r => this.hydrate(r));
+  }
+
+  updateStatusAndPayment(id: number, status: InvoiceStatus, paymentMade: string, balanceDue: string): void {
+    this.db.prepare('UPDATE invoice SET status=?, paymentMade=?, balanceDue=?, updatedAt=? WHERE id=?').run(status, paymentMade, balanceDue, this.now(), id);
+  }
+
+  countByStatus(): Record<string, number> {
+    const rows = this.db.prepare('SELECT status, COUNT(*) AS n FROM invoice GROUP BY status').all() as { status: string; n: number }[];
+    return Object.fromEntries(rows.map(r => [r.status, r.n]));
+  }
+
+  private hydrate(r: Row): Invoice {
+    const items = this.db.prepare('SELECT id, position, productId, productNameSnapshot, descriptionSnapshot, unitLabelSnapshot, quantity, unitPrice, lineTotal FROM invoice_item WHERE invoiceId = ? ORDER BY position').all(r.id) as DocumentItem[];
+    return { ...r, customerSnapshot: parseJson<CustomerSnapshot>(r.customerSnapshot)!, sellerSnapshot: parseJson<SellerSettings>(r.sellerSnapshot)!, items };
+  }
+}

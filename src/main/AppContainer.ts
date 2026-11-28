@@ -1,0 +1,67 @@
+import { Database } from '../infra/Database';
+import { Logger } from '../infra/Logger';
+import { BackupService } from '../infra/BackupService';
+import { Clock, SystemClock } from '../domain/Clock';
+import { QuoteCalculator } from '../domain/QuoteCalculator';
+import { SettingsRepository } from '../repositories/SettingsRepository';
+import { CustomerRepository } from '../repositories/CustomerRepository';
+import { ProductRepository } from '../repositories/ProductRepository';
+import { MaterialRepository } from '../repositories/MaterialRepository';
+import { QuoteRepository } from '../repositories/QuoteRepository';
+import { InvoiceRepository } from '../repositories/InvoiceRepository';
+import { SequenceRepository } from '../repositories/SequenceRepository';
+import { SettingsService } from '../services/SettingsService';
+import { CustomerService } from '../services/CustomerService';
+import { ProductService } from '../services/ProductService';
+import { MaterialService } from '../services/MaterialService';
+import { QuoteService } from '../services/QuoteService';
+import { InvoiceService } from '../services/InvoiceService';
+import { PdfService } from '../services/PdfService';
+import { DashboardService } from '../services/DashboardService';
+
+/**
+ * Composition root: the only place that knows how the pieces are wired together.
+ * Used by the Electron shell and by the tests, so both run the same object graph.
+ */
+export class AppContainer {
+  readonly repositories: {
+    settings: SettingsRepository; customers: CustomerRepository; products: ProductRepository; materials: MaterialRepository;
+    quotes: QuoteRepository; invoices: InvoiceRepository; sequences: SequenceRepository;
+  };
+  readonly settingsService: SettingsService;
+  readonly customerService: CustomerService;
+  readonly productService: ProductService;
+  readonly materialService: MaterialService;
+  readonly quoteService: QuoteService;
+  readonly invoiceService: InvoiceService;
+  readonly pdfService: PdfService;
+  readonly dashboardService: DashboardService;
+  readonly backupService: BackupService;
+
+  constructor(readonly database: Database, readonly logger: Logger = new Logger(null), clock: Clock = new SystemClock()) {
+    const r = this.repositories = {
+      settings: new SettingsRepository(database), customers: new CustomerRepository(database), products: new ProductRepository(database),
+      materials: new MaterialRepository(database), quotes: new QuoteRepository(database), invoices: new InvoiceRepository(database),
+      sequences: new SequenceRepository(database),
+    };
+    const calc = new QuoteCalculator();
+    this.settingsService = new SettingsService(r.settings);
+    this.customerService = new CustomerService(r.customers, r.quotes, r.invoices);
+    this.materialService = new MaterialService(r.materials);
+    this.productService = new ProductService(r.products, r.materials, database);
+    this.quoteService = new QuoteService(database, r.quotes, r.customers, r.products, r.settings, r.sequences, calc);
+    this.invoiceService = new InvoiceService(database, r.quotes, r.invoices, r.sequences, r.settings, calc, clock);
+    this.pdfService = new PdfService(r.quotes, r.invoices, r.customers, r.settings);
+    this.dashboardService = new DashboardService(r.quotes, r.invoices);
+    this.backupService = new BackupService(database, logger);
+  }
+
+  /** Services callable from the UI over IPC. Anything not listed here is unreachable from the renderer. */
+  get ipcServices(): Record<string, object> {
+    return {
+      SettingsService: this.settingsService, CustomerService: this.customerService, ProductService: this.productService,
+      MaterialService: this.materialService, QuoteService: this.quoteService, InvoiceService: this.invoiceService,
+      DashboardService: this.dashboardService,
+    };
+  }
+}

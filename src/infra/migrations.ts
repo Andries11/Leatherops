@@ -1,0 +1,101 @@
+export interface Migration { version: number; name: string; sql: string }
+
+/**
+ * Append-only list of schema migrations. NEVER edit a released migration; add a new one.
+ * SCHEMA RULE (spec §3.1): no vat/tax columns. tests/vatExclusion.test.ts enforces it.
+ * Money and quantities are TEXT decimal strings to avoid binary float error.
+ */
+export const MIGRATIONS: Migration[] = [
+  {
+    version: 1,
+    name: 'initial schema',
+    sql: `
+CREATE TABLE seller_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  businessName TEXT NOT NULL DEFAULT '', contactName TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', logoPath TEXT NOT NULL DEFAULT '',
+  salesPerson TEXT NOT NULL DEFAULT '', bankingDetails TEXT NOT NULL DEFAULT '',
+  defaultTerms TEXT NOT NULL DEFAULT '', defaultNotes TEXT NOT NULL DEFAULT '',
+  currencyCode TEXT NOT NULL DEFAULT 'ZAR', defaultExpiryDays INTEGER NOT NULL DEFAULT 30,
+  defaultPaymentTerms TEXT NOT NULL DEFAULT 'Due on receipt', defaultDepositText TEXT NOT NULL DEFAULT ''
+);
+INSERT INTO seller_settings (id) VALUES (1);
+
+CREATE TABLE customer (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, companyName TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '',
+  billingAddress TEXT NOT NULL DEFAULT '', shippingAddress TEXT NOT NULL DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1, createdDate TEXT NOT NULL, updatedDate TEXT NOT NULL
+);
+CREATE INDEX idx_customer_name ON customer(name);
+
+CREATE TABLE product (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+  defaultUnitPrice TEXT NOT NULL DEFAULT '0.00', unitLabel TEXT NOT NULL DEFAULT 'each',
+  defaultProductionValue TEXT NOT NULL DEFAULT '', defaultProductionUnit TEXT NOT NULL DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX idx_product_name ON product(name);
+
+CREATE TABLE material (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+  unitOfMeasure TEXT NOT NULL DEFAULT 'unit', currentUnitCost TEXT NOT NULL DEFAULT '0.00',
+  active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE product_material (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  productId INTEGER NOT NULL REFERENCES product(id),
+  materialId INTEGER NOT NULL REFERENCES material(id),
+  quantityRequired TEXT NOT NULL DEFAULT '1',
+  UNIQUE (productId, materialId)
+);
+
+CREATE TABLE sequence (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+INSERT INTO sequence (name, value) VALUES ('quote', 0), ('invoice', 0);
+
+CREATE TABLE quote (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, quoteNumber TEXT NOT NULL UNIQUE,
+  customerId INTEGER REFERENCES customer(id), quoteDate TEXT NOT NULL, expiryDate TEXT,
+  status TEXT NOT NULL DEFAULT 'DRAFT', subject TEXT NOT NULL DEFAULT '',
+  productionValue TEXT NOT NULL DEFAULT '', productionUnit TEXT NOT NULL DEFAULT '',
+  discountType TEXT NOT NULL DEFAULT 'NONE', discountValue TEXT NOT NULL DEFAULT '0.00',
+  discountAmount TEXT NOT NULL DEFAULT '0.00', subtotal TEXT NOT NULL DEFAULT '0.00', finalTotal TEXT NOT NULL DEFAULT '0.00',
+  currencyCode TEXT NOT NULL DEFAULT 'ZAR', notes TEXT NOT NULL DEFAULT '', terms TEXT NOT NULL DEFAULT '',
+  customerSnapshot TEXT, sellerSnapshot TEXT,
+  createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+);
+CREATE INDEX idx_quote_status ON quote(status);
+
+CREATE TABLE quote_item (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, quoteId INTEGER NOT NULL REFERENCES quote(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL, productId INTEGER REFERENCES product(id),
+  productNameSnapshot TEXT NOT NULL, descriptionSnapshot TEXT NOT NULL DEFAULT '', unitLabelSnapshot TEXT NOT NULL DEFAULT '',
+  quantity TEXT NOT NULL, unitPrice TEXT NOT NULL, lineTotal TEXT NOT NULL
+);
+
+CREATE TABLE invoice (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceNumber TEXT NOT NULL UNIQUE,
+  sourceQuoteId INTEGER NOT NULL UNIQUE REFERENCES quote(id),
+  customerId INTEGER REFERENCES customer(id), invoiceDate TEXT NOT NULL, dueDate TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'DRAFT', paymentTerms TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL DEFAULT '',
+  discountType TEXT NOT NULL DEFAULT 'NONE', discountValue TEXT NOT NULL DEFAULT '0.00',
+  discountAmount TEXT NOT NULL DEFAULT '0.00', subtotal TEXT NOT NULL DEFAULT '0.00',
+  paymentMade TEXT NOT NULL DEFAULT '0.00', finalTotal TEXT NOT NULL DEFAULT '0.00', balanceDue TEXT NOT NULL DEFAULT '0.00',
+  currencyCode TEXT NOT NULL DEFAULT 'ZAR', notes TEXT NOT NULL DEFAULT '', terms TEXT NOT NULL DEFAULT '',
+  customerSnapshot TEXT NOT NULL, sellerSnapshot TEXT NOT NULL,
+  createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+);
+CREATE INDEX idx_invoice_status ON invoice(status);
+
+CREATE TABLE invoice_item (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER NOT NULL REFERENCES invoice(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL, productId INTEGER REFERENCES product(id),
+  productNameSnapshot TEXT NOT NULL, descriptionSnapshot TEXT NOT NULL DEFAULT '', unitLabelSnapshot TEXT NOT NULL DEFAULT '',
+  quantity TEXT NOT NULL, unitPrice TEXT NOT NULL, lineTotal TEXT NOT NULL
+);
+`,
+  },
+];
+
+export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

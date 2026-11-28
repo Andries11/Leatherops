@@ -1,0 +1,14 @@
+import { BaseRepository } from './BaseRepository';
+import type { SellerSettings } from '../domain/types';
+
+const COLUMNS: (keyof SellerSettings)[] = ['businessName', 'contactName', 'phone', 'email', 'address', 'logoPath', 'salesPerson', 'bankingDetails', 'defaultTerms', 'defaultNotes', 'currencyCode', 'defaultExpiryDays', 'defaultPaymentTerms', 'defaultDepositText'];
+
+export class SettingsRepository extends BaseRepository {
+  get(): SellerSettings {
+    return this.db.prepare('SELECT * FROM seller_settings WHERE id = 1').get() as SellerSettings;
+  }
+  update(s: SellerSettings): void {
+    const set = COLUMNS.map(c => `${c} = @${c}`).join(', ');
+    this.db.prepare(`UPDATE seller_settings SET ${set} WHERE id = 1`).run(s);
+  }
+}

@@ -1,0 +1,46 @@
+import { h } from './dom.js';
+import type { AppContext, View } from './View.js';
+
+type Factory = (ctx: AppContext, params: string[]) => View;
+interface Route { pattern: RegExp; factory: Factory; nav: string }
+
+/** Minimal hash router: '#/quotes/12/edit' -> a View instance. */
+export class Router {
+  private readonly routes: Route[] = [];
+  private ctx!: AppContext;
+  private token = 0;
+  constructor(private readonly outlet: HTMLElement, private readonly onNavigate: (navKey: string) => void) {}
+
+  bind(ctx: AppContext): void { this.ctx = ctx; }
+  add(path: string, nav: string, factory: Factory): this {
+    this.routes.push({ pattern: new RegExp('^' + path.replace(/:\w+/g, '(\\d+)') + '$'), factory, nav });
+    return this;
+  }
+  go(path: string): void { location.hash = '#' + path; }
+  start(): void { window.addEventListener('hashchange', () => void this.resolve()); void this.resolve(); }
+
+  /**
+   * Each view renders into its own detached container that replaces the screen only if it is still the
+   * latest navigation. A view that finishes late (or re-renders itself after navigating away) therefore
+   * writes into a container nobody sees, instead of stacking on top of the new screen.
+   */
+  private async resolve(): Promise<void> {
+    const path = location.hash.replace(/^#/, '') || '/dashboard';
+    for (const r of this.routes) {
+      const m = r.pattern.exec(path);
+      if (!m) continue;
+      const token = ++this.token;
+      const view = r.factory(this.ctx, m.slice(1));
+      const container = h('div', { class: 'screen' });
+      try { await view.render(container); } catch (e) { this.ctx.notify.error('This screen could not be loaded.'); console.error(e); }
+      if (token !== this.token) return;
+      this.outlet.replaceChildren(container);
+      this.onNavigate(r.nav);
+      document.title = `${view.title} · Leather Quoting System`;
+      this.outlet.scrollTop = 0;
+      this.outlet.focus();
+      return;
+    }
+    this.go('/dashboard');
+  }
+}

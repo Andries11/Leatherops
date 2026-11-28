@@ -1,0 +1,32 @@
+# Decisions, interpretations and known gaps
+
+## Decisions
+- **Electron, not Tauri or Firebase.** The spec requires a local app with no login and no cloud dependency. A
+  Firebase-style backend needs authentication to be safe, which contradicts "no login", so it was not used. Electron
+  lets the whole object-oriented service layer stay in TypeScript. Tauri would need Rust.
+- **"Microservice" structure** means independent in-app service classes with constructor-injected dependencies and
+  one contract each (spec §10). Network microservices would need servers, which does not fit a free, offline desktop app.
+- **SQLite via `better-sqlite3` 13**, which ships N-API prebuilds (including `win32-x64`). The installer needs no compiler
+  (`npmRebuild: false`).
+- **Money and quantities are decimal strings** end to end.
+
+## Spec interpretations (please confirm)
+1. **Invoice conversion is allowed from ACCEPTED, IN_PRODUCTION and COMPLETED.** Spec §4.6 says "accepted quote", but the
+   lifecycle (§4.5) moves accepted quotes into production and completion before INVOICED. All three mean the customer accepted.
+2. **Quote numbers are assigned when the draft is created** (atomic sequence), not on issue.
+3. **Snapshots**: besides line items, the customer and seller details are frozen when a quote is issued (needed for NFR-05).
+   Drafts show live customer/seller data in the PDF preview.
+4. **Default expiry**: new quotes get `quoteDate + defaultExpiryDays` (setting, default 30). Clearing the field means no expiry.
+5. **Invoice due date** is parsed from payment terms: "Net 30" / "30 days" gives +30 days, anything else is due on the invoice date.
+6. **Payments** set the status automatically (partial or paid). Overpayment is rejected.
+7. Materials and costs are internal only; PDFs never include them (tested).
+
+## Known gaps and not yet verified
+- **Not yet run on Windows.** All tests and the Electron e2e ran on Linux. CI runs the same suite on `windows-latest`;
+  the first CI run is the real check. The final NSIS installer step could only run on CI (it needs Wine on Linux).
+- **Epic 18 smoke test** (fresh install and upgrade on a clean machine) needs a human with the installer.
+- **Installer is unsigned**: Windows SmartScreen will warn until a code-signing certificate is added. It uses the default Electron icon.
+- **PDF content tests** check the exact view model the renderer prints, plus validity, page size and page count. Visual layout was reviewed by eye
+  (single page, multi-page, header repeat) but there is no pixel-diff test.
+- **Post-MVP, deliberately not built**: PDF template editor, merchant/workshop copy, stock ledger, email, reporting.
+- Preview opens the system PDF viewer (via a temp file), so a PDF viewer must be installed (Edge opens PDFs by default on Windows).

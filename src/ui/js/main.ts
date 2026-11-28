@@ -1,0 +1,59 @@
+import { ApiClient } from './core/ApiClient.js';
+import { Services } from './core/Services.js';
+import { Notifier } from './core/Notifier.js';
+import { Router } from './core/Router.js';
+import { h } from './core/dom.js';
+import { DashboardView } from './views/DashboardView.js';
+import { CustomersView } from './views/CustomersView.js';
+import { ProductsView } from './views/ProductsView.js';
+import { MaterialsView } from './views/MaterialsView.js';
+import { QuotesView } from './views/QuotesView.js';
+import { QuoteBuilderView } from './views/QuoteBuilderView.js';
+import { QuoteDetailView } from './views/QuoteDetailView.js';
+import { InvoicesView } from './views/InvoicesView.js';
+import { InvoiceDetailView } from './views/InvoiceDetailView.js';
+import { SettingsView } from './views/SettingsView.js';
+import { BackupView } from './views/BackupView.js';
+
+/** UI composition root. No login: the first thing rendered is the Dashboard (spec §2.2). */
+class App {
+  private readonly nav = document.getElementById('nav')!;
+  private readonly links = new Map<string, HTMLElement>();
+
+  start(): void {
+    const router = new Router(document.getElementById('view')!, key => this.highlight(key));
+    const ctx = { services: new Services(new ApiClient()), notify: new Notifier(document.getElementById('toasts')!), router };
+    router.bind(ctx);
+    router
+      .add('/dashboard', 'dashboard', c => new DashboardView(c))
+      .add('/quotes', 'quotes', c => new QuotesView(c))
+      .add('/quotes/new', 'quotes', c => new QuoteBuilderView(c))
+      .add('/quotes/:id/edit', 'quotes', (c, [id]) => new QuoteBuilderView(c, Number(id)))
+      .add('/quotes/:id', 'quotes', (c, [id]) => new QuoteDetailView(c, Number(id)))
+      .add('/invoices', 'invoices', c => new InvoicesView(c))
+      .add('/invoices/:id', 'invoices', (c, [id]) => new InvoiceDetailView(c, Number(id)))
+      .add('/customers', 'customers', c => new CustomersView(c))
+      .add('/products', 'products', c => new ProductsView(c))
+      .add('/materials', 'materials', c => new MaterialsView(c))
+      .add('/settings', 'settings', c => new SettingsView(c))
+      .add('/backup', 'backup', c => new BackupView(c));
+    this.buildNav();
+    router.start();
+  }
+
+  private buildNav(): void {
+    const items: [string, string, string][] = [['dashboard', '/dashboard', 'Dashboard'], ['quotes', '/quotes', 'Quotes'], ['invoices', '/invoices', 'Invoices'], ['customers', '/customers', 'Customers'],
+      ['products', '/products', 'Products'], ['materials', '/materials', 'Materials'], ['settings', '/settings', 'Business settings'], ['backup', '/backup', 'Backup & restore']];
+    for (const [key, path, label] of items) {
+      const a = h('a', { href: `#${path}` }, label);
+      this.links.set(key, a);
+      this.nav.append(a);
+    }
+  }
+
+  private highlight(key: string): void {
+    this.links.forEach((el, k) => (k === key ? el.setAttribute('aria-current', 'page') : el.removeAttribute('aria-current')));
+  }
+}
+
+new App().start();

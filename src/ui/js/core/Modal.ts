@@ -1,0 +1,41 @@
+import { h } from './dom.js';
+
+export interface ModalButton { label: string; primary?: boolean; onClick: () => void | Promise<void | boolean> }
+
+/** Accessible dialog (Esc closes, focus moves in). Buttons returning false keep the dialog open. */
+export class Modal {
+  private overlay!: HTMLElement;
+  /** Called whenever the dialog closes, however it was closed. */
+  onClose?: () => void;
+  private readonly previousFocus = document.activeElement as HTMLElement | null;
+
+  static open(title: string, body: HTMLElement, buttons: ModalButton[], wide = false): Modal { return new Modal(title, body, buttons, wide); }
+
+  private constructor(title: string, body: HTMLElement, buttons: ModalButton[], wide: boolean) {
+    const footer = h('div', { class: 'modal-footer' });
+    for (const b of buttons) {
+      footer.append(h('button', {
+        class: b.primary ? 'btn btn-primary' : 'btn', type: 'button',
+        onclick: async () => { if ((await b.onClick()) !== false) this.close(); },
+      }, b.label));
+    }
+    const dialog = h('div', { class: `modal${wide ? ' modal-wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+      h('h2', {}, title), h('div', { class: 'modal-body' }, body), footer);
+    this.overlay = h('div', { class: 'overlay' }, dialog);
+    this.overlay.addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Escape') this.close(); });
+    document.body.append(this.overlay);
+    (dialog.querySelector('input, select, textarea, button') as HTMLElement | null)?.focus();
+  }
+
+  close(): void { this.overlay.remove(); this.previousFocus?.focus(); this.onClose?.(); }
+
+  static confirm(title: string, message: string, confirmLabel: string): Promise<boolean> {
+    return new Promise(resolve => {
+      const m = Modal.open(title, h('p', {}, message), [
+        { label: 'Cancel', onClick: () => resolve(false) },
+        { label: confirmLabel, primary: true, onClick: () => resolve(true) },
+      ]);
+      m.onClose = () => resolve(false); // Esc or any other close; the first resolve wins
+    });
+  }
+}

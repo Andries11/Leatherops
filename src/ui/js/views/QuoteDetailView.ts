@@ -1,0 +1,50 @@
+import { View, AppContext } from '../core/View.js';
+import { h, money, statusBadge } from '../core/dom.js';
+import { Modal } from '../core/Modal.js';
+import { DocumentParts } from './DocumentParts.js';
+import type { Customer } from '../types.js';
+
+/** Which status buttons make sense from each state (the service enforces the real rules). */
+const NEXT: Record<string, [status: string, label: string][]> = {
+  ISSUED: [['ACCEPTED', 'Mark accepted'], ['REJECTED', 'Mark rejected'], ['EXPIRED', 'Mark expired']],
+  EXPIRED: [['ACCEPTED', 'Mark accepted'], ['REJECTED', 'Mark rejected']],
+  ACCEPTED: [['IN_PRODUCTION', 'Start production']],
+  IN_PRODUCTION: [['COMPLETED', 'Mark completed']],
+};
+
+export class QuoteDetailView extends View {
+  readonly title = 'Quote';
+  constructor(ctx: AppContext, private readonly id: number) { super(ctx); }
+
+  async render(root: HTMLElement): Promise<void> {
+    const q = await this.attempt(() => this.s.quotes.get(this.id));
+    if (!q) return;
+    const customer: Pick<Customer, 'name' | 'companyName'> | null = q.customerSnapshot ?? (q.customerId ? (await this.s.customers.search('', true)).find(c => c.id === q.customerId) ?? null : null);
+    const cur = q.currencyCode;
+    const canConvert = ['ACCEPTED', 'IN_PRODUCTION', 'COMPLETED'].includes(q.status);
+    const reload = async () => { root.replaceChildren(); await this.render(root); };
+    // An action returning `false` means the user cancelled: do nothing, show nothing.
+    const act = (label: string, fn: () => Promise<unknown>, primary = false) => h('button', { class: primary ? 'btn btn-primary' : 'btn', onclick: async () => {
+      const done = await this.attempt(async () => (await fn()) !== false);
+      if (done) await reload();
+    } }, label);
+
+    root.append(
+      h('header', { class: 'page-head' }, h('h1', {}, q.quoteNumber, ' ', statusBadge(q.status)), h('a', { href: '#/quotes' }, '← All quotes')),
+      h('section', { class: 'panel' }, DocumentParts.facts([
+        ['Customer', customer ? `${customer.name}${customer.companyName ? ' — ' + customer.companyName : ''}` : '—'], ['Subject', q.subject], ['Quote date', q.quoteDate], ['Valid until', q.expiryDate],
+        ['Expected production', [q.productionValue, q.productionUnit].filter(Boolean).join(' ')]])),
+      h('section', { class: 'panel' }, DocumentParts.items(q.items, cur), DocumentParts.totals([
+        ['Sub total', money(q.subtotal, cur)], ...(Number(q.discountAmount) > 0 ? [['Discount', `(-) ${money(q.discountAmount, cur)}`] as [string, string]] : []), ['Total', money(q.finalTotal, cur), true]])),
+      ...(q.notes || q.terms ? [h('section', { class: 'panel' }, q.notes ? h('p', { class: 'pre' }, q.notes) : null, q.terms ? h('p', { class: 'pre muted' }, q.terms) : null)] : []),
+      h('div', { class: 'actions sticky' },
+        q.status === 'DRAFT' ? h('a', { class: 'btn', href: `#/quotes/${q.id}/edit` }, 'Edit draft') : null,
+        q.status === 'DRAFT' ? act('Issue quote', async () => { if (!await Modal.confirm('Issue this quote?', 'Prices and customer details will be locked.', 'Issue quote')) return false; await this.s.quotes.issue(q.id); }, true) : null,
+        ...(NEXT[q.status] ?? []).map(([s, label]) => act(label, () => this.s.quotes.setStatus(q.id, s))),
+        canConvert ? act('Convert to invoice', async () => { const inv = await this.s.invoices.convert(q.id); this.ctx.notify.success(`${inv.invoiceNumber} created.`); this.ctx.router.go(`/invoices/${inv.id}`); }, true) : null,
+        h('button', { class: 'btn', onclick: () => void this.attempt(() => this.s.api.pdf('quote', q.id, 'preview')) }, 'Preview PDF'),
+        h('button', { class: 'btn', onclick: async () => { const p = await this.attempt(() => this.s.api.pdf('quote', q.id, 'save')); if (p) this.ctx.notify.success(`PDF saved to ${p}`); } }, 'Download PDF')),
+    );
+  }
+}
+

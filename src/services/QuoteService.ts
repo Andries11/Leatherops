@@ -1,0 +1,140 @@
+import { Database } from '../infra/Database';
+import { QuoteRepository, NewQuoteItem } from '../repositories/QuoteRepository';
+import { CustomerRepository } from '../repositories/CustomerRepository';
+import { ProductRepository } from '../repositories/ProductRepository';
+import { SettingsRepository } from '../repositories/SettingsRepository';
+import { SequenceRepository } from '../repositories/SequenceRepository';
+import { QuoteCalculator } from '../domain/QuoteCalculator';
+import { StatusRules } from '../domain/StatusRules';
+import { addDays } from '../domain/Clock';
+import { NotFoundError, ValidationError } from '../domain/errors';
+import { Validators } from './Validators';
+import type { CustomerSnapshot, ItemInput, Quote, QuoteInput, QuoteStatus, Totals } from '../domain/types';
+
+export class QuoteService {
+  constructor(
+    private readonly database: Database,
+    private readonly quotes: QuoteRepository,
+    private readonly customers: CustomerRepository,
+    private readonly products: ProductRepository,
+    private readonly settings: SettingsRepository,
+    private readonly sequences: SequenceRepository,
+    private readonly calculator: QuoteCalculator,
+  ) {}
+
+  /** Live totals for the builder. The same code path is re-run on every save (NFR-04). */
+  calculate(input: Pick<QuoteInput, 'items' | 'discountType' | 'discountValue'>): Totals {
+    const items = this.resolveItems(input.items);
+    return this.calculator.calculate(items, { type: input.discountType, value: input.discountValue ?? '0' });
+  }
+
+  createDraft(input: QuoteInput): Quote {
+    const s = this.settings.get();
+    const body = this.prepare(input, s.currencyCode, s.defaultNotes, s.defaultTerms, input.expiryDate === undefined ? this.defaultExpiry(input.quoteDate, s.defaultExpiryDays) : undefined);
+    const id = this.database.transaction(() => {
+      const number = `QT-${String(this.sequences.next('quote')).padStart(6, '0')}`;
+      return this.quotes.insert({ ...body.header, quoteNumber: number, status: 'DRAFT' }, body.items);
+    });
+    return this.get(id);
+  }
+
+  updateDraft(id: number, input: QuoteInput): Quote {
+    const existing = this.get(id);
+    if (existing.status !== 'DRAFT') throw new ValidationError('Only draft quotes can be edited. Issued quotes are locked.');
+    const body = this.prepare(input, existing.currencyCode, '', '', undefined);
+    this.database.transaction(() => this.quotes.updateDraft(id, body.header, body.items));
+    return this.get(id);
+  }
+
+  /** Locks the commercial values and freezes customer + seller details (spec §3.2). */
+  issue(id: number): Quote {
+    const q = this.get(id);
+    if (q.status !== 'DRAFT') throw new ValidationError('Only a draft quote can be issued.');
+    if (q.customerId == null) throw new ValidationError('Select a customer before issuing the quote.', 'customerId');
+    const customer = this.customers.get(q.customerId);
+    if (!customer) throw new NotFoundError('Customer', q.customerId);
+    if (q.items.length === 0) throw new ValidationError('Add at least one item before issuing the quote.');
+    // Re-verify stored totals from the stored lines before locking.
+    const t = this.calculator.calculate(q.items, { type: q.discountType, value: q.discountValue });
+    if (t.finalTotal !== q.finalTotal || t.subtotal !== q.subtotal) throw new ValidationError('Quote totals are inconsistent. Save the draft again.');
+    const snap: CustomerSnapshot = {
+      name: customer.name, companyName: customer.companyName, phone: customer.phone, email: customer.email,
+      billingAddress: customer.billingAddress, shippingAddress: customer.shippingAddress,
+    };
+    this.database.transaction(() => {
+      this.quotes.setSnapshots(id, snap, this.settings.get());
+      this.quotes.setStatus(id, 'ISSUED');
+    });
+    return this.get(id);
+  }
+
+  changeStatus(id: number, to: QuoteStatus): Quote {
+    if (to === 'ISSUED') return this.issue(id);
+    if (to === 'INVOICED') throw new ValidationError('A quote becomes INVOICED only by converting it to an invoice.');
+    const q = this.get(id);
+    StatusRules.assertQuoteTransition(q.status, to);
+    this.quotes.setStatus(id, to);
+    return this.get(id);
+  }
+
+  get(id: number): Quote {
+    const q = this.quotes.get(id);
+    if (!q) throw new NotFoundError('Quote', id);
+    return q;
+  }
+
+  search(text = '', status?: QuoteStatus): Quote[] { return this.quotes.search(text, status); }
+
+  // ---- internals ----
+
+  private defaultExpiry(quoteDate: string, days: number): string | null {
+    return days > 0 && /^\d{4}-\d{2}-\d{2}$/.test(quoteDate) ? addDays(quoteDate, days) : null;
+  }
+
+  /** Validates input, fills product defaults, recomputes all money. Throws before anything is written. */
+  private prepare(input: QuoteInput, currency: string, defaultNotes: string, defaultTerms: string, defaultExpiry: string | null | undefined) {
+    const quoteDate = Validators.date(input.quoteDate, 'Quote date');
+    const expiry = defaultExpiry !== undefined ? defaultExpiry : (input.expiryDate ? Validators.date(input.expiryDate, 'Expiry date') : null);
+    if (expiry && expiry < quoteDate) throw new ValidationError('Expiry date cannot be before the quote date.', 'expiryDate');
+    if (input.customerId != null && !this.customers.get(input.customerId)) throw new NotFoundError('Customer', input.customerId);
+    if (input.items.length === 0) throw new ValidationError('Add at least one item.');
+
+    const resolved = this.resolveItems(input.items);
+    const totals = this.calculator.calculate(resolved, { type: input.discountType, value: input.discountValue ?? '0' });
+    const items: NewQuoteItem[] = resolved.map((r, i) => ({
+      position: i + 1, productId: r.productId, productNameSnapshot: r.name, descriptionSnapshot: r.description, unitLabelSnapshot: r.unitLabel,
+      quantity: r.quantity, unitPrice: r.unitPrice, lineTotal: totals.lineTotals[i],
+    }));
+    return {
+      items,
+      header: {
+        customerId: input.customerId, quoteDate, expiryDate: expiry, subject: (input.subject ?? '').trim(),
+        productionValue: (input.productionValue ?? '').trim(), productionUnit: (input.productionUnit ?? '').trim(),
+        discountType: input.discountType, discountValue: input.discountType === 'NONE' ? '0.00' : Validators.amount(input.discountValue, 'Discount'),
+        discountAmount: totals.discountAmount, subtotal: totals.subtotal, finalTotal: totals.finalTotal, currencyCode: currency,
+        notes: input.notes ?? defaultNotes, terms: input.terms ?? defaultTerms,
+      },
+    };
+  }
+
+  /**
+   * Turns UI rows into priced lines. Blank fields fall back to the product's CURRENT defaults;
+   * anything the user typed is a quote-specific override and never touches the product master.
+   */
+  private resolveItems(rows: ItemInput[]) {
+    return rows.map((row, i) => {
+      const product = row.productId != null ? this.products.get(row.productId) : null;
+      if (row.productId != null && !product) throw new NotFoundError('Product', row.productId);
+      const name = (row.name ?? product?.name ?? '').trim();
+      if (!name) throw new ValidationError(`Item ${i + 1} needs a name.`);
+      const unitPrice = row.unitPrice ?? product?.defaultUnitPrice;
+      if (unitPrice === undefined || unitPrice === '') throw new ValidationError(`Item ${i + 1} needs a unit price.`);
+      return {
+        productId: row.productId ?? null, name,
+        description: (row.description ?? product?.description ?? '').trim(),
+        unitLabel: (row.unitLabel ?? product?.unitLabel ?? 'each').trim(),
+        quantity: String(row.quantity).trim(), unitPrice: String(unitPrice).trim(),
+      };
+    });
+  }
+}

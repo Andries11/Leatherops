@@ -1,0 +1,57 @@
+import { ApiClient } from './ApiClient.js';
+import type { Customer, Dashboard, Invoice, Material, Product, ProductMaterial, Quote, Settings, Totals } from '../types.js';
+
+export type QuoteInputDto = {
+  customerId: number | null; quoteDate: string; expiryDate: string | null; subject: string; productionValue: string; productionUnit: string;
+  discountType: string; discountValue: string; notes: string; terms: string;
+  items: { productId: number | null; name: string; description: string; unitLabel: string; quantity: string; unitPrice: string }[];
+};
+
+/** Typed facade over the service names/methods exposed by the main process (spec §10). */
+export class Services {
+  constructor(readonly api: ApiClient) {}
+  private c<T>(s: string, m: string, ...a: unknown[]) { return this.api.call<T>(s, m, ...a); }
+
+  settings = {
+    load: () => this.c<Settings>('SettingsService', 'load'),
+    update: (s: Settings) => this.c<Settings>('SettingsService', 'update', s),
+  };
+  customers = {
+    search: (q = '', all = false) => this.c<Customer[]>('CustomerService', 'search', q, all),
+    create: (c: Partial<Customer>) => this.c<Customer>('CustomerService', 'create', c),
+    update: (id: number, c: Partial<Customer>) => this.c<Customer>('CustomerService', 'update', id, c),
+    setActive: (id: number, active: boolean) => this.c<void>('CustomerService', active ? 'reactivate' : 'deactivate', id),
+    history: (id: number) => this.c<{ quotes: Quote[]; invoices: Invoice[] }>('CustomerService', 'history', id),
+  };
+  products = {
+    search: (q = '', all = false) => this.c<Product[]>('ProductService', 'search', q, all),
+    create: (p: Partial<Product>) => this.c<Product>('ProductService', 'create', p),
+    update: (id: number, p: Partial<Product>) => this.c<Product>('ProductService', 'update', id, p),
+    setActive: (id: number, active: boolean) => this.c<void>('ProductService', active ? 'reactivate' : 'deactivate', id),
+    materials: (id: number) => this.c<ProductMaterial[]>('ProductService', 'getMaterials', id),
+    setMaterials: (id: number, rows: { materialId: number; quantityRequired: string }[]) => this.c<ProductMaterial[]>('ProductService', 'setMaterials', id, rows),
+  };
+  materials = {
+    search: (q = '', all = false) => this.c<Material[]>('MaterialService', 'search', q, all),
+    create: (m: Partial<Material>) => this.c<Material>('MaterialService', 'create', m),
+    update: (id: number, m: Partial<Material>) => this.c<Material>('MaterialService', 'update', id, m),
+    setActive: (id: number, active: boolean) => this.c<void>('MaterialService', active ? 'reactivate' : 'deactivate', id),
+  };
+  quotes = {
+    calculate: (i: Pick<QuoteInputDto, 'items' | 'discountType' | 'discountValue'>) => this.c<Totals>('QuoteService', 'calculate', i),
+    create: (i: QuoteInputDto) => this.c<Quote>('QuoteService', 'createDraft', i),
+    update: (id: number, i: QuoteInputDto) => this.c<Quote>('QuoteService', 'updateDraft', id, i),
+    issue: (id: number) => this.c<Quote>('QuoteService', 'issue', id),
+    setStatus: (id: number, s: string) => this.c<Quote>('QuoteService', 'changeStatus', id, s),
+    get: (id: number) => this.c<Quote>('QuoteService', 'get', id),
+    search: (q = '', status?: string) => this.c<Quote[]>('QuoteService', 'search', q, status || undefined),
+  };
+  invoices = {
+    convert: (quoteId: number) => this.c<Invoice>('InvoiceService', 'convertFromQuote', quoteId),
+    get: (id: number) => this.c<Invoice>('InvoiceService', 'get', id),
+    search: (q = '', status?: string) => this.c<Invoice[]>('InvoiceService', 'search', q, status || undefined),
+    setStatus: (id: number, s: string) => this.c<Invoice>('InvoiceService', 'changeStatus', id, s),
+    recordPayment: (id: number, amount: string) => this.c<Invoice>('InvoiceService', 'recordPayment', id, amount),
+  };
+  dashboard = { load: () => this.c<Dashboard>('DashboardService', 'load') };
+}
