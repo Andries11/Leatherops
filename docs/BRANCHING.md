@@ -1,12 +1,14 @@
 # Branching and versioning
 
 ```
-12-feat-x \--o--o--/  15-fix-y \--o--/   each ticket: its own branch, PR into dev (reviewed, merged by the owner)
-dev      o--o----------o--o------o--S--o--o--o--S   integration branch (the PRs land here)
-                \        ^  \        ^
-master   o-------R1------+---R2------+        ONE commit per released version, tagged v0.2.0, v0.3.0, ...
-                         S = "sync" merge made automatically so the next release stays conflict-free
+12-feat-x \--o--o--/   15-fix-y \--o--/     each ticket: its own branch, PR into dev (reviewed, merged by the owner)
+dev      o--o----------o--o------o--o--o--o--o        integration branch (the PRs land here)
+                       \                  \
+release                 `-R1 (one commit)   `-R2      a short-lived branch per release, cut from master, PR'd into master
+                          |                   |
+master   o----------------R1------------------R2      ONE squash-merged commit per version, tagged v0.2.0, v0.3.0, ...
 ```
+Nothing automatic ever pushes to `dev` or `master`: both are protected and only change through pull requests.
 
 - **`master`** = the last known-good snapshot. Nothing is committed to it directly, only squash-merged releases.
 - **`dev`** = the reviewed integration branch. Changes reach it only through pull requests. CI runs on every push and produces a downloadable installer.
@@ -30,16 +32,25 @@ git push -u origin 12-fix-discount-rounding                              # then 
 The PR runs the full CI (type-check, audit, tests, e2e on Windows). The owner reviews and merges it into `dev`. AI assistants never merge PRs (see `CLAUDE.md`).
 Closing the PR closes the issue, so the closed-issue list is a readable history of what changed and why.
 
-## Releasing (needs only a browser and the Actions tab)
+## Releasing
 
-1. On `dev` (after your PRs are merged), run (in a Codespace, or ask Claude to run it):
+**First release only (v0.2.0):** `master` still has no commits of its own beyond the baseline, so the existing pull request `dev` → `master` can be squash-merged directly.
+
+**Every later release:**
+1. On a clean checkout (a Codespace, or ask Claude to run it), with a ticket for the release (say #22):
    ```bash
-   scripts/prepare-release.sh 0.2.0
+   scripts/prepare-release.sh 0.3.0 22
    ```
-   It runs type-check and tests, bumps `package.json`, writes the `CHANGELOG.md` entry from the commits since the last release, and pushes `dev`.
-2. On GitHub open a **pull request `dev` → `master`** titled `Release v0.2.0` and choose **Squash and merge**.
-   (The `release-gate` CI check refuses the PR if the version was not bumped or the changelog entry is missing.)
-3. That is all. The **Release** workflow tags the commit `v0.2.0`, builds the Windows installer, publishes the GitHub Release, and syncs `master` back into `dev`.
+   It builds a branch `22-release-v0.3.0` cut from `master` that holds `dev`'s contents as **one commit**, with the version bumped, a new `CHANGELOG.md`
+   entry (only what is new since the last release; older entries are kept) and a `.release-base` file recording which `dev` commit was released.
+   It runs type-check and tests first, pushes **only that branch**, and leaves your checkout where it was.
+2. On GitHub open a **pull request `22-release-v0.3.0` → `master`** titled `Release v0.3.0` and choose **Squash and merge**.
+   (The `release-gate` check refuses the PR if the version was not bumped or the changelog entry is missing.)
+3. That is all. The **Release** workflow tags the commit `v0.3.0`, builds the Windows installer and publishes the GitHub Release. It pushes only a tag.
+
+Why a branch from `master` and not `dev` → `master`: after a squash merge, `dev` and `master` have different histories, and a `dev` → `master` PR would
+start to conflict. A branch that starts from `master` never can, and it needs no "sync" commit pushed back to `dev`, which the protection rules would block.
+One thing to know: `dev`'s own `package.json` version and `CHANGELOG.md` are not updated by a release (only `master`'s are), so `dev` builds show an older version number.
 
 ## Finding which version broke something
 
@@ -62,8 +73,10 @@ You can also just install each version's `.exe` from the Releases page and try t
 **Just run an old version (nothing changes):** download its installer from GitHub Releases, or `git checkout v0.3.0` then `npm ci && npm start`.
 
 **Remove only the bad version, keep later good ones:** Actions tab → **Rollback a version** → Run workflow, with `bad_version` (e.g. `0.4.0`) and `new_version` (e.g. `0.4.1`).
-It reverts that one commit on `master`, publishes the result as a new version with an installer, and merges it into `dev`.
-If later versions changed the same code, a clean revert may be impossible: the workflow stops and leaves `master` untouched. Then fix it forward on `dev` and release again.
+It reverts that one commit on a new branch `rollback/v0.4.0-in-v0.4.1` cut from `master` and pushes **only that branch**. The run's summary page links to the pull request:
+open it into `master` and **Squash and merge**, and the Release workflow tags `v0.4.1` and builds the installer.
+`dev` is not changed, so it still contains the bad change: fix it there with its own ticket and PR.
+If later versions changed the same code, a clean revert may be impossible: the workflow stops and pushes nothing. Then fix it forward on `dev` and release again.
 
 History and tags are never deleted, so you can always go back to any version.
 
@@ -73,7 +86,7 @@ Repo → **Settings**:
 1. **Branches** → default branch → `master` (then delete the old `main`).
 2. **General → Pull Requests** → untick *Allow merge commits* and *Allow rebase merging*, keep only **Allow squash merging**. This guarantees one commit per version.
 3. **Branches → Add branch ruleset** for `master`: *Restrict deletions*, *Block force pushes*, *Require a pull request before merging*, and
-   *Require status checks* → `verify` and `release-gate`. Add the GitHub Actions app to the bypass list so the Rollback workflow can push.
+   *Require status checks* → `verify` and `release-gate`. **Leave the bypass list empty**: no workflow needs to push to a protected branch (and "GitHub Actions" is not offered there anyway).
 4. **Settings → Code security**: turn on *Dependabot alerts*, *Dependabot security updates* and *Secret scanning*.
 
 ## Security and updates

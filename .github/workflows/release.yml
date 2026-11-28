@@ -1,7 +1,8 @@
 name: Release
 
 # Runs when a commit lands on master (the squash-merged release commit).
-# Tags it with the version from package.json, builds + publishes the installer, and syncs master back into dev.
+# Tags it with the version from package.json, then builds + publishes the installer.
+# It pushes ONLY a tag: master and dev are protected by rulesets, so nothing here pushes to a branch.
 on:
   push:
     branches: [master]
@@ -36,7 +37,7 @@ jobs:
           fi
           if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
             if [ "$(git rev-list -n1 "$TAG")" != "$(git rev-parse HEAD)" ]; then
-              echo "::error::$TAG already exists on a different commit. Bump the version in package.json (scripts/prepare-release.sh)."
+              echo "::error::$TAG already exists on a different commit. Bump the version (scripts/prepare-release.sh)."
               exit 1
             fi
           else
@@ -44,13 +45,6 @@ jobs:
             git push origin "$TAG"
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-      - name: Sync master into dev (history link only, dev content is kept)
-        run: |
-          set -euo pipefail
-          git fetch origin dev
-          git checkout -q -B dev origin/dev
-          git merge -s ours origin/master -m "chore: sync master ${{ steps.tag.outputs.tag }} into dev"
-          git push origin dev
 
   installer:
     needs: tag

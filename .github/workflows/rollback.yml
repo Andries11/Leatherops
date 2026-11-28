@@ -1,6 +1,8 @@
 name: Rollback a version
 
-# Run from the Actions tab: reverts ONE bad version's commit on master and releases the result as a new version.
+# Run from the Actions tab: reverts ONE bad version's commit on a new branch cut from master and pushes that branch.
+# It does NOT push to master or dev (both are protected). Open a pull request from the branch into master and squash-merge it;
+# the Release workflow then tags the new version and builds the installer.
 on:
   workflow_dispatch:
     inputs:
@@ -17,8 +19,6 @@ permissions:
 jobs:
   rollback:
     runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.out.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,18 +27,19 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
-      - name: Revert the bad version
+      - name: Revert the bad version on a branch
+        env:
+          BAD: ${{ inputs.bad_version }}
+          NEW: ${{ inputs.new_version }}
         run: |
           set -euo pipefail
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git fetch origin dev:dev
-          bash scripts/rollback.sh "${{ inputs.bad_version }}" "${{ inputs.new_version }}"
-      - id: out
-        run: echo "tag=v${{ inputs.new_version }}" >> "$GITHUB_OUTPUT"
-
-  installer:
-    needs: rollback
-    uses: ./.github/workflows/installer.yml
-    with:
-      tag: ${{ needs.rollback.outputs.tag }}
+          bash scripts/rollback.sh "$BAD" "$NEW"
+          {
+            echo "### Rollback branch pushed: \`rollback/v$BAD-in-v$NEW\`"
+            echo ""
+            echo "1. [Open the pull request](https://github.com/${GITHUB_REPOSITORY}/compare/master...rollback/v$BAD-in-v$NEW?expand=1) into **master** titled \`Release v$NEW\`."
+            echo "2. Choose **Squash and merge**. The Release workflow then tags v$NEW and builds the installer."
+            echo "3. dev still contains the bad change: fix it there with its own ticket and PR."
+          } >> "$GITHUB_STEP_SUMMARY"
