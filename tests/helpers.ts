@@ -2,7 +2,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Database } from '../src/infra/Database';
-import { AppContainer } from '../src/main/AppContainer';
+import { AppContainer, PlatformServices } from '../src/main/AppContainer';
+import { AppPreferences } from '../src/main/AppPreferences';
 import type { Clock } from '../src/domain/Clock';
 import type { QuoteInput } from '../src/domain/types';
 
@@ -11,10 +12,18 @@ export class FixedClock implements Clock {
   today() { return this.date; }
 }
 
+/** Stand-in for electron-updater: never touches the network. */
+const quietUpdater = { autoDownload: false, autoInstallOnAppQuit: false, allowPrerelease: false, allowDowngrade: false, async checkForUpdates() { return null; }, on() { return undefined; } };
+
+/** The same wiring as production (including the update and what's-new services), with a fake updater and a temp preferences file. */
+export function fakePlatform(over: Partial<PlatformServices> = {}): PlatformServices {
+  return { updater: quietUpdater, preferences: new AppPreferences(join(mkdtempSync(join(tmpdir(), 'lq-prefs-')), 'preferences.json')), appVersion: '0.2.0', isPackaged: false, readChangelog: () => null, isExistingInstall: false, ...over };
+}
+
 export function memoryApp(clock: Clock = new FixedClock()) {
   const db = new Database(':memory:');
   db.open();
-  return new AppContainer(db, undefined, clock);
+  return new AppContainer(db, undefined, clock, fakePlatform());
 }
 
 export function tempDir(): string { return mkdtempSync(join(tmpdir(), 'lq-test-')); }

@@ -22,3 +22,6 @@ export interface Invoice {
 }
 export interface Totals { subtotal: string; discountAmount: string; finalTotal: string; lineTotals: string[] }
 export interface Dashboard { quoteCounts: Record<string, number>; invoiceCounts: Record<string, number>; recentQuotes: Quote[]; recentInvoices: Invoice[] }
+export interface UpdateStatus { state: string; enabled: boolean; currentVersion: string; availableVersion: string | null; progressPercent: number | null; message: string }
+export interface ChangelogEntry { version: string; date: string; changes: string[] }
+export interface WhatsNew { fromVersion: string | null; toVersion: string; entries: ChangelogEntry[] }
