@@ -38,9 +38,12 @@ export class QuoteBuilderView extends View {
 
   async render(root: HTMLElement): Promise<void> {
     const [settings, products, customers, existing] = await Promise.all([
-      this.s.settings.load(), this.s.products.search(''), this.s.customers.search(''), this.quoteId ? this.s.quotes.get(this.quoteId) : Promise.resolve(null),
+      this.s.settings.load(), this.s.products.search(''), this.s.customers.search('', true), this.quoteId ? this.s.quotes.get(this.quoteId) : Promise.resolve(null),
     ]);
-    this.settings = settings; this.products = products; this.customers = customers;
+    this.settings = settings; this.products = products;
+    // New quotes offer active customers only. A draft also keeps ITS customer even if that customer was deactivated since (#52),
+    // otherwise the select would show blank and saving would silently wipe the customer from the quote.
+    this.customers = customers.filter(c => c.active || c.id === existing?.customerId);
     if (existing && existing.status !== 'DRAFT') { this.ctx.notify.error('Only draft quotes can be edited.'); this.ctx.router.go(`/quotes/${existing.id}`); return; }
 
     const date = todayIso();
@@ -116,7 +119,7 @@ export class QuoteBuilderView extends View {
 
   private fillCustomers(selected: number | null): void {
     clear(this.customerSel);
-    this.customerSel.append(h('option', { value: '' }, 'Select a customer…'), ...this.customers.map(c => h('option', { value: String(c.id), selected: c.id === selected }, c.companyName ? `${c.name} — ${c.companyName}` : c.name)));
+    this.customerSel.append(h('option', { value: '' }, 'Select a customer…'), ...this.customers.map(c => h('option', { value: String(c.id), selected: c.id === selected }, (c.companyName ? `${c.name} — ${c.companyName}` : c.name) + (c.active ? '' : ' (inactive)'))));
   }
 
   private defaultExpiry(from: string): string {
