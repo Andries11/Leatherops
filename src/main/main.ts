@@ -10,6 +10,7 @@ import type { UpdaterPort } from './UpdateService';
 import { IpcRouter } from './IpcRouter';
 import { IPC_ALLOWLIST } from './ipcAllowlist';
 import { windowTitle } from './windowTitle';
+import { startupFailureMessage } from './startupMessage';
 import { IpcRegistrar } from './IpcRegistrar';
 import { SenderGuard } from './SenderGuard';
 import { AppDirs, FileActions } from './FileActions';
@@ -91,7 +92,7 @@ class Application {
 
   private fatal(e: unknown): void {
     this.logger?.error('startup failed', e);
-    dialog.showErrorBox('Leather Quoting System could not start', 'The local database could not be opened. Your data has not been changed. See the log file in the application data folder.');
+    dialog.showErrorBox('Leather Quoting System could not start', startupFailureMessage(e));
     app.quit();
   }
 }

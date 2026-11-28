@@ -2,6 +2,7 @@ import BetterSqlite3 from 'better-sqlite3';
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { Logger } from './Logger';
+import { NewerDatabaseError } from '../domain/errors';
 import { MIGRATIONS, Migration } from './migrations';
 
 /**
@@ -28,6 +29,10 @@ export class Database {
   open(): void {
     if (this.filePath !== ':memory:') mkdirSync(dirname(this.filePath), { recursive: true });
     this.conn = new BetterSqlite3(this.filePath);
+    // Refuse a file saved by a NEWER app BEFORE any setting is changed or anything is migrated, so it stays untouched (#29).
+    const found = this.conn.pragma('user_version', { simple: true }) as number;
+    const supported = Math.max(0, ...this.migrations.map(m => m.version));
+    if (found > supported) { this.conn.close(); this.conn = null; throw new NewerDatabaseError(found, supported); }
     this.conn.pragma('journal_mode = WAL');
     this.conn.pragma('foreign_keys = ON');
     this.migrate();
