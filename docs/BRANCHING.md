@@ -1,22 +1,36 @@
 # Branching and versioning
 
 ```
-dev      o--o--o--o--o--S--o--o--o--S         all day-to-day work (many small commits). Safe to break.
+feat/x    \--o--o--/   fix/y \--o--/    each change: its own branch, PR into dev (reviewed, merged by the owner)
+dev      o--o----------o--o------o--S--o--o--o--S   integration branch (the PRs land here)
                 \        ^  \        ^
 master   o-------R1------+---R2------+        ONE commit per released version, tagged v0.2.0, v0.3.0, ...
                          S = "sync" merge made automatically so the next release stays conflict-free
 ```
 
 - **`master`** = the last known-good snapshot. Nothing is committed to it directly, only squash-merged releases.
-- **`dev`** = where work happens. CI runs on every push and produces a downloadable installer.
+- **`dev`** = the reviewed integration branch. Changes reach it only through pull requests. CI runs on every push and produces a downloadable installer.
+- **Feature branches** = one per change, cut from `dev`, named after the main change (`feat/...`, `fix/...`, `chore/...`). Each gets a PR into `dev` that
+  the owner reviews and merges, so every change is tracked, reviewable and revertable on its own.
 - **Every released version is exactly one commit on `master`**, tagged `vX.Y.Z`, with its own installer on the GitHub Releases page
   and its own entry in `CHANGELOG.md`.
 
 Version numbers: **patch** = fix (0.2.1), **minor** = new feature (0.3.0), **major** = breaking change (1.0.0), for example a database change that old backups cannot read.
 
+## Day-to-day change flow
+
+```bash
+git fetch origin && git checkout -b fix/discount-rounding origin/dev     # name the branch after the change
+# ...work, commit...
+npm run typecheck && npm test
+git push -u origin fix/discount-rounding                                 # then open a PR with base = dev
+```
+The PR runs the full CI (type-check, audit, tests, e2e on Windows). The owner reviews and merges it into `dev`. AI assistants never merge PRs (see `CLAUDE.md`).
+Use `git log --merges dev` or the closed-PR list to see which change brought what in.
+
 ## Releasing (needs only a browser and the Actions tab)
 
-1. On `dev`, with everything pushed, run (in a Codespace, or ask Claude to run it):
+1. On `dev` (after your PRs are merged), run (in a Codespace, or ask Claude to run it):
    ```bash
    scripts/prepare-release.sh 0.2.0
    ```
