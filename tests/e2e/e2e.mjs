@@ -1,7 +1,7 @@
 // End-to-end test: launches the REAL Electron app and drives the real UI.
 // Run: npm run build && node tests/e2e/e2e.mjs   (needs Playwright; on Linux use xvfb-run)
 import { createRequire } from 'node:module';
-import { mkdtempSync, mkdirSync, readFileSync, existsSync, statSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
@@ -42,6 +42,20 @@ await step('saves business settings', async () => {
   await win.fill('textarea[name=bankingDetails]', 'FNB 6200 0000 000');
   await win.click('button:has-text("Save settings")');
   await win.waitForSelector('.toast-ok:has-text("Settings saved")');
+});
+
+await step('a FRESH install shows no "what\'s new" window', async () => {
+  assert.equal(await win.locator('.modal').count(), 0);
+  assert.equal(JSON.parse(readFileSync(join(userData, 'data', 'preferences.json'), 'utf8')).lastSeenVersion.length > 0, true, 'the current version was recorded silently');
+});
+
+await step('Settings has an Updates section: version, the switch, Check now, and a clear message (development runs cannot update)', async () => {
+  await win.click('nav a:has-text("Business settings")');
+  await win.waitForSelector('.updates');
+  assert.match(await win.textContent('#update-version'), /^Version \d+\.\d+\.\d+$/);
+  assert.equal(await win.isChecked('#update-toggle'), true, 'automatic updates are ON by default');
+  await win.waitForSelector('#update-message:has-text("only work in the installed app")');
+  assert.equal(await win.isDisabled('#update-check'), true);
 });
 
 await step('creates a customer', async () => {
@@ -243,8 +257,23 @@ await step('the exposed bridge cannot reach internals', async () => {
 assert.deepEqual(problems, [], 'no console errors or CSP violations');
 await app.close();
 
+// Simulate an update: the user last saw an older version, so the next start is the first start after an update.
+writeFileSync(join(userData, 'data', 'preferences.json'), JSON.stringify({ autoUpdate: true, lastSeenVersion: '0.1.0' }));
 console.log('Launch 2 (restart: data must persist)');
 ({ app, win, problems } = await launch());
+await step('after an update the app says so and lists the changes from the changelog shipped with it', async () => {
+  await win.waitForSelector('.modal .whatsnew');
+  assert.match(await win.textContent('.modal h2'), /^Updated to version \d+\.\d+\.\d+$/);
+  assert.match(await win.textContent('.modal .whatsnew'), /updated from version 0\.1\.0/);
+  const items = await win.locator('.modal .whatsnew li').allTextContents();
+  assert.ok(items.length >= 1, 'at least one change is listed');
+  const changelog = readFileSync('CHANGELOG.md', 'utf8');
+  for (const item of items) assert.ok(changelog.includes(item), `"${item}" comes from CHANGELOG.md`);
+  await shot(win, '07-whats-new');
+  await win.click('.modal button:has-text("Got it")');
+  await win.waitForSelector('.modal', { state: 'detached' });
+});
+
 await step('data survives an application restart', async () => {
   await win.click('nav a:has-text("Invoices")');
   await win.waitForSelector('tr:has-text("INV-000001"):has-text("Partially paid")');
@@ -255,6 +284,15 @@ await step('data survives an application restart', async () => {
   await win.waitForSelector('.card:has-text("Unpaid invoices")');
   assert.match(await win.textContent('.card:has-text("Unpaid invoices")'), /1/);
   await shot(win, '06-dashboard-after');
+});
+assert.deepEqual(problems, []);
+await app.close();
+
+console.log('Launch 3 (the notice must not come back)');
+({ app, win, problems } = await launch());
+await step('the "what\'s new" window is shown only once', async () => {
+  await win.waitForTimeout(800);   // give it time to (wrongly) appear
+  assert.equal(await win.locator('.modal').count(), 0);
 });
 assert.deepEqual(problems, []);
 await app.close();

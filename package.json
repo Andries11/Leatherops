@@ -1,6 +1,6 @@
 {
   "name": "leather-quoting-system",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Standalone VAT-free quoting and invoicing for a leather business",
   "main": "dist/main/main.js",
   "private": true,
@@ -25,6 +25,7 @@
     "files": [
       "dist/**/*",
       "package.json",
+      "CHANGELOG.md",
       "!**/*.map"
     ],
     "win": {
@@ -34,16 +35,23 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "LeatherQuotingSystem-Setup-${version}.${ext}"
     },
     "npmRebuild": false,
     "asarUnpack": [
       "**/*.node"
-    ]
+    ],
+    "publish": {
+      "provider": "github",
+      "owner": "Andries11",
+      "repo": "Leatherops"
+    }
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
     "decimal.js": "^10.6.0",
+    "electron-updater": "^6.8.11",
     "pdfkit": "^0.21.0"
   },
   "devDependencies": {

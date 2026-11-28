@@ -18,6 +18,20 @@ import { QuoteService } from '../services/QuoteService';
 import { InvoiceService } from '../services/InvoiceService';
 import { PdfService } from '../services/PdfService';
 import { DashboardService } from '../services/DashboardService';
+import { UpdateService, UpdaterPort } from './UpdateService';
+import { WhatsNewService } from './WhatsNewService';
+import type { AppPreferences } from './AppPreferences';
+
+/** Things that come from the running Electron app (version, updater, files next to the database). Passed in so tests can use fakes. */
+export interface PlatformServices {
+  updater: UpdaterPort;
+  preferences: AppPreferences;
+  appVersion: string;
+  isPackaged: boolean;
+  readChangelog: () => string | null;
+  /** true if a database already existed before this start */
+  isExistingInstall: boolean;
+}
 
 /**
  * Composition root: the only place that knows how the pieces are wired together.
@@ -37,8 +51,10 @@ export class AppContainer {
   readonly pdfService: PdfService;
   readonly dashboardService: DashboardService;
   readonly backupService: BackupService;
+  readonly updateService?: UpdateService;
+  readonly whatsNewService?: WhatsNewService;
 
-  constructor(readonly database: Database, readonly logger: Logger = new Logger(null), clock: Clock = new SystemClock()) {
+  constructor(readonly database: Database, readonly logger: Logger = new Logger(null), clock: Clock = new SystemClock(), platform?: PlatformServices) {
     const r = this.repositories = {
       settings: new SettingsRepository(database), customers: new CustomerRepository(database), products: new ProductRepository(database),
       materials: new MaterialRepository(database), quotes: new QuoteRepository(database), invoices: new InvoiceRepository(database),
@@ -54,6 +70,10 @@ export class AppContainer {
     this.pdfService = new PdfService(r.quotes, r.invoices, r.customers, r.settings);
     this.dashboardService = new DashboardService(r.quotes, r.invoices);
     this.backupService = new BackupService(database, logger);
+    if (platform) {
+      this.updateService = new UpdateService(platform.updater, platform.preferences, logger, { currentVersion: platform.appVersion, isPackaged: platform.isPackaged });
+      this.whatsNewService = new WhatsNewService(platform.preferences, platform.readChangelog, platform.appVersion, platform.isExistingInstall);
+    }
   }
 
   /** Services callable from the UI over IPC. Anything not listed here is unreachable from the renderer. */
@@ -62,6 +82,8 @@ export class AppContainer {
       SettingsService: this.settingsService, CustomerService: this.customerService, ProductService: this.productService,
       MaterialService: this.materialService, QuoteService: this.quoteService, InvoiceService: this.invoiceService,
       DashboardService: this.dashboardService,
+      ...(this.updateService ? { UpdateService: this.updateService } : {}),
+      ...(this.whatsNewService ? { WhatsNewService: this.whatsNewService } : {}),
     };
   }
 }
