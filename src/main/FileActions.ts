@@ -6,6 +6,7 @@ import type { PdfResult } from '../services/PdfService';
 import type { SettingsService } from '../services/SettingsService';
 import type { BackupService } from '../infra/BackupService';
 import type { IpcResult } from '../shared/ipc';
+import { backupFileName } from './backupName';
 
 export interface AppDirs { data: string; logos: string; exports: string; backups: string }
 
@@ -43,8 +44,7 @@ export class FileActions {
 
   async createBackup(win: BrowserWindow): Promise<IpcResult<string | null>> {
     mkdirSync(this.dirs.backups, { recursive: true });
-    const stamp = new Date().toISOString().slice(0, 10);
-    const r = await dialog.showSaveDialog(win, { title: 'Save backup', defaultPath: join(this.dirs.backups, `leather-quoting-backup-${stamp}.sqlite`), filters: [{ name: 'Backup', extensions: ['sqlite'] }] });
+    const r = await dialog.showSaveDialog(win, { title: 'Save backup', defaultPath: join(this.dirs.backups, backupFileName(new Date())), filters: [{ name: 'Backup', extensions: ['sqlite'] }] });
     if (r.canceled || !r.filePath) return { ok: true, value: null };
     await this.backup.createBackup(r.filePath);
     return { ok: true, value: r.filePath };
