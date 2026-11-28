@@ -24,9 +24,10 @@
      Title = the change. Body = what/why/how tested, ending with `Closes #<issue>`. Do not merge, auto-merge, or approve it.
   5. Changes requested in review go on the same branch as new commits. Do not rewrite pushed history.
 - **Never force-push, rewrite history, or delete tags/branches** on `master` or `dev`.
-- **Releases happen only when the owner asks**, and only the documented way: `scripts/prepare-release.sh X.Y.Z` on `dev`, then the owner squash-merges the
-  `dev` -> `master` pull request. Never create release tags or edit `master` by hand. See `docs/BRANCHING.md`.
-- Rolling back a bad version: the *Rollback a version* workflow (or `scripts/rollback.sh`). Never rewrite history to remove a version.
+- **Releases happen only when the owner asks**, and only the documented way (see `docs/BRANCHING.md`): `scripts/prepare-release.sh X.Y.Z <ticket#>`
+  builds a release branch from `master` and pushes only that branch; you open a PR into `master` and the **owner** squash-merges it. Never create release
+  tags, push to `master`/`dev`, or edit `master` by hand. (The very first release, v0.2.0, uses the existing `dev` -> `master` PR.)
+- Rolling back a bad version: the *Rollback a version* workflow (or `scripts/rollback.sh`); it pushes a branch and the owner merges the PR. Never rewrite history to remove a version.
 - Before pushing to `dev`: `npm run typecheck && npm test`. CI re-runs everything on Windows, including `npm audit`.
 - **Security matters**: this app holds customer and banking data. Keep dependencies current with zero `npm audit` findings,
   use the latest Node LTS, and never add telemetry, network calls, or secrets.
