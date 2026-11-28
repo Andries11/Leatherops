@@ -68,4 +68,5 @@ Added after the v0.2.0 release failure, where wrong claims came from local state
 - **When you find you were wrong, correct it everywhere it was said** (tickets, PR text, code comments, tests), tell the owner plainly, and audit for other
   claims of the same kind.
 - Repeated steps (ticket, PR, status, sync, full check) have helper scripts: see `docs/DEV-SCRIPTS.md`. There is no merge script; you never merge.
+- **File structure:** one concern per file; new e2e steps go in a NEW file under `tests/e2e/steps/`, never appended to a shared one (see `docs/STRUCTURE.md`).
 - **Database changes** follow `docs/DATABASE-CHANGES.md` (additive first, never edit a released migration, data-preservation test per migration); `tests/migrationPolicy.test.ts` enforces it.
