@@ -46,6 +46,8 @@ export async function fillQuote(win: Page, q: QuoteSpec): Promise<void> {
   await win.selectOption('#qb-customer', { label: q.customer });
   await win.fill('.item-row input[aria-label=Item]', q.item);
   await win.fill('.item-row input[aria-label=Quantity]', q.qty);
+  // production time and unit are mandatory to issue (#51); the subject is optional
+  if (!await win.inputValue('#qb-productionValue')) { await win.fill('#qb-productionValue', '5'); await win.fill('#qb-productionUnit', 'days'); }
   if (q.discountType) { await win.selectOption('#qb-discountType', q.discountType); await win.fill('#qb-discountValue', q.discountValue ?? '0'); }
   await expectVisibleText(win, '.totals-host', q.expectTotal);
 }
