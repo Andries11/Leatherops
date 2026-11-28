@@ -7,13 +7,15 @@
 # the script then stops and pushes nothing. To go back to a version WITHOUT changing history, just check out its tag.
 # After the PR is squash-merged the Release workflow tags and builds it. dev is NOT changed: fix dev with its own ticket and PR.
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/lib/remote-tags.sh"
 
 BAD="${1:-}"; NEW="${2:-}"; REMOTE="${REMOTE:-origin}"
 [[ "$BAD" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$NEW" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Usage: $0 <bad-version> <new-version>"; exit 1; }
 [[ -z "$(git status --porcelain)" ]] || { echo "Working tree is not clean."; exit 1; }
 git fetch -q "$REMOTE" --tags
-git rev-parse -q --verify "refs/tags/v$BAD" >/dev/null || { echo "Tag v$BAD does not exist."; exit 1; }
-git rev-parse -q --verify "refs/tags/v$NEW" >/dev/null && { echo "v$NEW already exists."; exit 1; }
+# Whether a version is released is decided by GitHub's tags, not the local clone (#37).
+remote_tag_exists "$REMOTE" "$BAD" || { [[ $? -eq 2 ]] && exit 1; echo "Tag v$BAD does not exist."; exit 1; }
+if remote_tag_exists "$REMOTE" "$NEW"; then echo "v$NEW already exists."; exit 1; fi
 BRANCH="rollback/v$BAD-in-v$NEW"
 if git show-ref --verify --quiet "refs/heads/$BRANCH" || git ls-remote --exit-code --heads "$REMOTE" "$BRANCH" >/dev/null 2>&1; then echo "Branch $BRANCH already exists."; exit 1; fi
 BAD_COMMIT="$(git rev-list -n1 "v$BAD")"
