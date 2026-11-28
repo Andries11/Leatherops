@@ -11,6 +11,7 @@ master   o-------R1------+---R2------+        ONE commit per released version, t
 - **`master`** = the last known-good snapshot. Nothing is committed to it directly, only squash-merged releases.
 - **`dev`** = the reviewed integration branch. Changes reach it only through pull requests. CI runs on every push and produces a downloadable installer.
 - **Tickets** = every change starts as a GitHub issue. Problems found along the way are logged as new issues, not fixed silently; the owner decides what to action.
+  Each open ticket is labelled **`user`** (the owner must decide, review, merge or do something only a person can) or **`claude`** (the assistant can do it when asked), so a filter on the label shows whose turn it is.
 - **Feature branches** = one per ticket, cut from `dev`, named `<issue#>-<main-change>` (e.g. `12-fix-discount-rounding`). Each gets a PR into `dev` (`Closes #12`) that
   the owner reviews and merges, so every change is tracked, reviewable and revertable on its own.
 - **Every released version is exactly one commit on `master`**, tagged `vX.Y.Z`, with its own installer on the GitHub Releases page

@@ -9,6 +9,13 @@
      that has no issue, create one first.
      Issues must be created with the REST API (`gh issue create` uses GraphQL and is blocked):
      `gh api repos/Andries11/Leatherops/issues -f title='...' -f body='...'`
+     **Every issue carries exactly one owner label showing who must act NEXT: `claude` or `user`.** Add it when creating the issue
+     (`-f 'labels[]=claude'`). `user` = a decision, review, merge, settings change, or anything only a person can do (clean-machine test,
+     certificates). `claude` = work the assistant can do once asked. When you finish your part and need the owner (for example a PR is ready to
+     review/merge, or a question needs an answer), switch the label to `user`; when the owner hands it back, switch it to `claude`:
+     `gh api -X DELETE repos/Andries11/Leatherops/issues/N/labels/claude` then
+     `gh api repos/Andries11/Leatherops/issues/N/labels -f 'labels[]=user'`. Tickets that are finished and only waiting for a release to
+     close them automatically may stay untagged.
   2. **Branch = ticket number + the main change**, lowercase, hyphenated, cut from `dev`:
      `git fetch origin && git checkout -b <issue#>-<short-description> origin/dev`, e.g. `12-fix-discount-rounding`, `15-feat-quote-pdf-footer`,
      `18-chore-update-electron`. One main change per branch.
