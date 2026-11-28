@@ -7,7 +7,7 @@ const row = (n, extra = '') => `tbody tr:nth-child(${n})${extra}`;
 export const FIGURES = [
   { id: 'dashboard', route: '/dashboard', covers: ['/dashboard'], size: [1200, 700], marks: [
     { sel: 'nav' }, { sel: 'a:has-text("+ New Quote")' },
-    { sel: '.cards > *', nth: 0 }, { sel: '.cards > *', nth: 1 }, { sel: '.cards > *', nth: 2 }, { sel: '.cards > *', nth: 3 },
+    { sel: '.cards > *', nth: 0 }, { sel: '.cards > *', nth: 1 }, { sel: '.cards > *', nth: 2 }, { sel: '.cards > *', nth: 3 }, { sel: '.cards > *', nth: 4 },
     { sel: '.two-col > *', nth: 0 }, { sel: '.two-col > *', nth: 1 },
   ] },
   { id: 'quotes', route: '/quotes', covers: ['/quotes'], size: [1200, 820], marks: [
