@@ -44,6 +44,12 @@ await step('saves business settings', async () => {
   await win.waitForSelector('.toast-ok:has-text("Settings saved")');
 });
 
+await step('the window title bar shows the app name AND version (#59)', async () => {
+  const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
+  const title = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle());
+  assert.ok(title.endsWith(`Leather Quoting System v${version}`), `the title bar should end with the name and version, but is "${title}"`);
+});
+
 await step('a FRESH install shows no "what\'s new" window', async () => {
   assert.equal(await win.locator('.modal').count(), 0);
   assert.equal(JSON.parse(readFileSync(join(userData, 'data', 'preferences.json'), 'utf8')).lastSeenVersion.length > 0, true, 'the current version was recorded silently');
