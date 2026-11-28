@@ -1,10 +1,14 @@
 name: Installer
 
-# Reusable: builds the Windows installer for a tag and attaches it to a GitHub Release.
+# Reusable: builds the Windows installer for a commit and attaches it to a GitHub Release. The Release API creates the tag at that commit
+# if it does not exist yet (no `git push`, which the workflow token may not do for commits that contain workflow files).
 on:
   workflow_call:
     inputs:
       tag:
+        required: true
+        type: string
+      sha:
         required: true
         type: string
 
@@ -17,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ inputs.sha }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
@@ -28,5 +32,6 @@ jobs:
       - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           tag_name: ${{ inputs.tag }}
+          target_commitish: ${{ inputs.sha }}
           files: release/*.exe
           generate_release_notes: true
