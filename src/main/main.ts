@@ -9,6 +9,7 @@ import { AppPreferences } from './AppPreferences';
 import type { UpdaterPort } from './UpdateService';
 import { IpcRouter } from './IpcRouter';
 import { IPC_ALLOWLIST } from './ipcAllowlist';
+import { windowTitle } from './windowTitle';
 import { IpcRegistrar } from './IpcRegistrar';
 import { SenderGuard } from './SenderGuard';
 import { AppDirs, FileActions } from './FileActions';
@@ -77,10 +78,12 @@ class Application {
 
   private createWindow(): void {
     this.win = new BrowserWindow({
-      width: 1200, height: 800, minWidth: 900, minHeight: 600, title: 'Leather Quoting System', show: false,
+      width: 1200, height: 800, minWidth: 900, minHeight: 600, title: windowTitle(app.getVersion()), show: false,
       webPreferences: { preload: join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
     this.win.once('ready-to-show', () => this.win?.show());
+    // Every screen sets its own page title; the window title bar shows it with the app version after the name (#59).
+    this.win.on('page-title-updated', (e, title) => { e.preventDefault(); this.win?.setTitle(windowTitle(app.getVersion(), title)); });
     this.win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     this.win.webContents.on('will-navigate', e => e.preventDefault());
     void this.win.loadFile(join(__dirname, '..', 'ui', 'index.html')); // opens straight to the Dashboard: no login (spec §2.2)
