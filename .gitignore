@@ -2,3 +2,7 @@ node_modules/
 dist/
 release/
 *.log
+
+# Local-only documentation: kept on the owner's machine, never committed (the repo is public).
+/README.md
+/docs/
