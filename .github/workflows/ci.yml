@@ -3,21 +3,49 @@ name: CI
 # Free for public repositories; private repositories use the monthly free minutes.
 on:
   push:
-    branches: [main]
+    branches: [master, dev]
   pull_request:
   workflow_dispatch:
 
+# Tests only: read-only token. (Least privilege, issue #9.)
+permissions:
+  contents: read
+
 jobs:
+  # Pinned SHAs must really be the tag named in their version comment (catches a SHA update with a stale comment).
+  verify-action-pins:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      - run: npm run verify:pins
+  # Pull requests into master must be a proper release: newer version + changelog entry.
+  release-gate:
+    if: github.base_ref == 'master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      - run: bash scripts/check-release.sh
+
   verify:
     # Windows is the target platform, so test where the app will actually run.
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - run: npm ci
+      - name: Dependency vulnerability audit (fails on any known vulnerability)
+        run: npm audit --audit-level=low
       - name: Type check
         run: npm run typecheck
       - name: Unit and integration tests
@@ -31,15 +59,15 @@ jobs:
     needs: verify
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - run: npm ci
       - name: Build Windows installer
         run: npm run dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-installer
           path: release/*.exe

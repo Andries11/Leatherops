@@ -1,5 +1,25 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "module": "nodenext", "moduleResolution": "nodenext", "noEmit": true, "lib": ["ES2022"], "types": ["node"] },
-  "include": ["src/domain", "src/infra", "src/repositories", "src/services", "src/pdf", "src/shared", "tests"]
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "noEmit": true,
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "node"
+    ],
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "src/domain",
+    "src/infra",
+    "src/repositories",
+    "src/services",
+    "src/pdf",
+    "src/shared",
+    "tests",
+    "scripts"
+  ]
 }

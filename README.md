@@ -4,7 +4,7 @@ Standalone Windows desktop app for a leather business: customers, products and m
 discounts and production time, quote-to-invoice conversion, professional A4 PDFs, and local backup/restore.
 No login, no cloud account, no internet needed. Built from the *Technical Specification v0.2* and *Agent Action Plan v0.2*.
 
-**Stack:** Electron + TypeScript, embedded SQLite (`better-sqlite3`), `decimal.js` for money, `pdfkit` for PDFs.
+**Stack:** Node 26 LTS tooling, Electron + TypeScript, embedded SQLite (`better-sqlite3`), `decimal.js` for money, `pdfkit` for PDFs.
 No UI framework: plain HTML, CSS and TypeScript classes, deliberately easy to read.
 
 ## Working on a low-spec machine (nothing needs to build locally)
@@ -14,13 +14,14 @@ No UI framework: plain HTML, CSS and TypeScript classes, deliberately easy to re
 | Edit code | github.dev (press `.` on the repo), GitHub Codespaces, or this Claude Code cloud session |
 | Type-check, test, build, e2e | **GitHub Actions** (`.github/workflows/ci.yml`) on a Windows runner |
 | Build the installer | GitHub Actions: download `windows-installer` from the run's *Artifacts* |
-| Publish a release | `git tag v0.1.0 && git push --tags` → `release.yml` attaches the `.exe` to a GitHub Release |
+| Publish a release | PR `dev` → `master`, *Squash and merge* → the Release workflow tags it and attaches the `.exe` to a GitHub Release (see docs/BRANCHING.md) |
 
 Public repositories get unlimited Actions minutes; private ones get a monthly free allowance.
 
 ## Commands (if you do run it locally)
 
 ```bash
+# needs Node 26 (see .nvmrc)
 npm ci
 npm test            # 86 unit/integration tests (Vitest, in-memory SQLite)
 npm run typecheck
@@ -59,6 +60,9 @@ The renderer is sandboxed (`contextIsolation`, no Node access); it can only call
 - **Conversion is atomic**: one transaction; any failure rolls back the invoice, the number and the quote status.
 - **Totals are recalculated in the service** on every save and issue; the UI is never trusted.
 - **Backups are validated** before the live database is replaced, and a safety copy is kept.
+
+## Branches and versions
+`master` = released snapshot, one tagged commit per version. `dev` = daily work. See [docs/BRANCHING.md](docs/BRANCHING.md).
 
 ## Where is my data?
 `%APPDATA%\Leather Quoting System\data\` (database `leather-quoting.sqlite`, `logs\app.log`, `logos\`).
