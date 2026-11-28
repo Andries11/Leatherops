@@ -13,6 +13,9 @@ export interface UpdaterPort {
   on(event: string, listener: (...args: any[]) => void): unknown;
 }
 
+/** A check that has not finished after this long is treated as offline, so a hung network can never leave the app "checking" forever (#75). */
+export const UPDATE_CHECK_TIMEOUT_MS = 60_000;
+
 export type UpdateState = 'unavailable' | 'disabled' | 'idle' | 'checking' | 'downloading' | 'ready' | 'up-to-date' | 'offline';
 
 export interface UpdateStatus {
@@ -141,12 +144,17 @@ export class UpdateService {
     if (this.inFlight) return this.inFlight;
     this.base = 'checking';
     this.inFlight = (async () => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        await this.updater.checkForUpdates();
+        await Promise.race([
+          this.updater.checkForUpdates(),
+          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('update check timed out')), UPDATE_CHECK_TIMEOUT_MS); }),
+        ]);
         if (this.base === 'checking') this.base = 'up-to-date';
       } catch (e) {
         this.fail(e);
       } finally {
+        clearTimeout(timer);
         this.inFlight = null;
       }
     })();

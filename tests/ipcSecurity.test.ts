@@ -49,6 +49,10 @@ describe('R1/R2 SenderGuard: only the app window and its trusted local main fram
     ['the app page via an uppercase LOCALHOST host', event({ frame: { url: APP_URL.replace('file:///', 'file://LOCALHOST/'), parent: null } })],
     ['the app page written with a single slash (file:/...)', event({ frame: { url: APP_URL.replace('file:///', 'file:/'), parent: null } })],
     ['the same path on another host (file://server/...)', event({ frame: { url: APP_URL.replace('file:///', 'file://server/'), parent: null } })],
+    // Review comment on PR #61 (#75): still ONLY the exact app page, whatever tricks the URL uses.
+    ['a UNC-style URL (file:////server/share/...)', event({ frame: { url: APP_URL.replace('file:///', 'file:////server/share/'), parent: null } })],
+    ['percent-encoded dot segments that lead to another file', event({ frame: { url: APP_URL.replace('index.html', 'sub/%2e%2e/other.html'), parent: null } })],
+    ['an encoded slash inside the file name (index.html%2Fx)', event({ frame: { url: `${APP_URL}%2Fx`, parent: null } })],
   ])('rejects %s', (_name, ev) => { expect(guard.isTrusted(ev)).toBe(false); });
 
   it('rejects everything once the window is destroyed or does not exist (R2)', () => {
