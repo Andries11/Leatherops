@@ -39,12 +39,13 @@ export class DiagnosticsService {
     if (!e || typeof e !== 'object' || (e.type !== 'nav' && e.type !== 'action' && e.type !== 'error')) throw new ValidationError('Bad event.');
     if (typeof e.name !== 'string' || !SLUG.test(e.name)) throw new ValidationError('Bad event.');
     if (e.detail !== undefined && (typeof e.detail !== 'string' || e.detail.length > 300)) throw new ValidationError('Bad event.');
+    const detail = typeof e.detail === 'string' ? redactText(e.detail, 120) : undefined;   // text from the screen: masked and short (#121)
     const t = this.now();
     if (t - this.windowStart >= 1000) { this.windowStart = t; this.inWindow = 0; }
     if (++this.inWindow > MAX_PER_SECOND) return;
     const name = `${e.type}:${e.name}`;
-    if (e.type === 'error') this.logger.warn(name, { source: 'screen', detail: e.detail });
-    else this.logger.event(name, e.detail ? { detail: e.detail } : undefined);
+    if (e.type === 'error') this.logger.warn(name, { source: 'screen', detail });
+    else this.logger.event(name, detail ? { detail } : undefined);
   }
 
   /**

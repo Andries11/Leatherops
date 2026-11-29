@@ -1,7 +1,7 @@
 import BetterSqlite3 from 'better-sqlite3';
 import { copyFileSync, existsSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { Database } from './Database';
 import { LATEST_SCHEMA_VERSION } from './migrations';
 import { Logger } from './Logger';
@@ -28,7 +28,7 @@ export class BackupService {
     // whenever it is opened (#58). Switch the copy to a plain single-file journal so a backup is ONE self-contained file.
     const copy = new BetterSqlite3(destination);
     try { copy.pragma('journal_mode = DELETE'); } finally { copy.close(); }
-    this.logger.info('backup created', { destination });
+    this.logger.info('backup created', { file: basename(destination) });   // base name only: the folder may carry a customer's name (#121)
   }
 
   /**
@@ -96,7 +96,7 @@ export class BackupService {
       this.putBack(safety, livePath);
       throw new ValidationError('The backup could not be restored. Your previous data was put back.');
     }
-    this.logger.info('backup restored', { file });
+    this.logger.info('backup restored', { file: basename(file) });
   }
 
   /**

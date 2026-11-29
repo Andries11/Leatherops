@@ -29,7 +29,8 @@ function signature(lines: string[], i: number): { params: string; returns: strin
 }
 function paramNames(params: string): string[] {
   const parts: string[] = []; let depth = 0, cur = '';
-  for (const ch of params) { if ('(<[{'.includes(ch)) depth++; if (')>]}'.includes(ch)) depth--; if (ch === ',' && depth === 0) { parts.push(cur); cur = ''; } else cur += ch; }
+  // An arrow's > is not a closing bracket, so "=>" is replaced before the brackets are counted (#148).
+  for (const ch of params.replace(/=>/g, '=_')) { if ('(<[{'.includes(ch)) depth++; if (')>]}'.includes(ch)) depth--; if (ch === ',' && depth === 0) { parts.push(cur); cur = ''; } else cur += ch; }
   if (cur.trim()) parts.push(cur);
   return parts.map(p => p.replace(/\/\*.*?\*\//g, '').replace(/^\s*(?:(?:public|private|protected|readonly)\s+)+/, '')).map(p => /^\s*(?:\.\.\.)?(\w+)/.exec(p)?.[1] ?? '').filter(Boolean);
 }
@@ -73,6 +74,9 @@ describe('code documentation (#71)', () => {
   });
   it('DC4: every quote-builder file is at most 250 lines', () => {
     for (const f of files()) expect(read(f).split('\n').length, `${f} is too long`).toBeLessThanOrEqual(250);
+  });
+  it('the checker does not invent parameters: arrow functions and object literals in a default value are one parameter (#148)', () => {
+    expect(docProblems('tests/fixtures/documented-sample.ts')).toEqual([]);
   });
   it('the checker itself notices a missing comment, a missing @param and a missing @returns', () => {
     const bad = docProblems('tests/fixtures/undocumented-sample.ts');

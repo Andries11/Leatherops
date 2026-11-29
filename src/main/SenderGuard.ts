@@ -16,7 +16,10 @@ export interface SenderEvent {
 export class SenderGuard {
   private readonly trustedPage: string;
 
-  /** @param trustedWebContentsId returns the app window's webContents id, or null if there is no live window */
+  /**
+   * @param trustedWebContentsId returns the app window's webContents id, or null if there is no live window
+   * @param indexHtmlPath the app's own page: the only page whose frame is trusted
+   */
   constructor(private readonly trustedWebContentsId: () => number | null, indexHtmlPath: string) {
     this.trustedPage = SenderGuard.normalise(resolve(indexHtmlPath));
   }
