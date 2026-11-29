@@ -2,6 +2,21 @@
 
 ## v0.5.0 - 2026-11-29
 
+**What's new for you**
+
+- The app is now called **Quote.ED**, with the new ED Leather Art icon.
+- **Backup and restore now ask you inside the app first.** Restoring says plainly that ALL your current data will be replaced, and Windows still asks once more. Cancel is always the safe answer.
+- **Restoring a backup is safer.** The app checks the backup, keeps and checks a safety copy of your current data, always tries to reopen your data if anything goes wrong, and refuses files that are not Quote.ED data.
+- There is a new **Help** entry in the sidebar. It opens the user guides (English and Afrikaans) and shows which version you are using.
+- **Settings > Diagnostics** keeps a small activity and error log on your computer (it holds no customer details), lets you save one file to send to your developer, and shows how much disk your data, logs and backups use, with a warning if something gets very large. If the app did not close properly last time, it tells you.
+- The "Updated to version..." window now lists every version you missed, and it scrolls when the list is long.
+- Switching automatic updates off now also discards an update that was being downloaded.
+- Preview PDFs no longer pile up in the temporary folder, and customer names are kept out of the log files.
+- The user guide has new pages for Help and Diagnostics, and a clearer Backup and restore page.
+- After an update, wait a few seconds before opening the app again.
+
+**Technical changes**
+
 - Help screen in the sidebar with both user guides, shipped in the installer (#172)
 - Bloat watch: size budgets in CI, disk use on the Diagnostics screen, log growth test (#169)
 - Backup and restore: ask in the app first, keep the Windows dialogs as the second safeguard (#168)
