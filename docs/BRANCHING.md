@@ -63,6 +63,8 @@ Closing the PR closes the issue, so the closed-issue list is a readable history 
    - (the drafted commit lines stay here)
    ```
 
+   **Always include this line** (owner decision on #87): "After an update, wait a few seconds before opening the app again."
+
    The app's "Updated to version X" window shows ONLY the "What's new for you" lines when they exist. Without that section it shows the drafted lines cleaned up
    (ticket numbers and `fix:`/`feat:` removed, `docs:`/`chore:`/`test:`/`ci:`/`build:`/`refactor:`/`dev:`/`style:` lines hidden), but hand-written notes are always clearer.
 3. That is all. The **Release** workflow tags the commit `v0.3.0`, builds the Windows installer and publishes the GitHub Release. It pushes only a tag.
