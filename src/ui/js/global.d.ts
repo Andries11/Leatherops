@@ -10,6 +10,8 @@ declare global {
       createBackup(): Promise<Result<string | null>>;
       restoreBackup(): Promise<Result<boolean>>;
       openDataFolder(): Promise<Result>;
+      exportDiagnostics(): Promise<Result<string | null>>;
+      openLogFolder(): Promise<Result>;
     };
   }
 }

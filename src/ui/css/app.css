@@ -92,3 +92,7 @@ input, select, textarea { font: inherit; padding: 8px 10px; border: 1px solid #c
 .btn-remove { background: #fff; color: #b3261e; border-color: #d9b8b4; padding: 5px 8px; line-height: 0; }
 .btn-remove:hover { background: #fdf1f0; border-color: #b3261e; }
 .items.single .btn-remove { visibility: hidden; }
+
+/* Diagnostics (#97) */
+.diagnostics .table-wrap { max-height: 260px; overflow: auto; }
+.diagnostics .log-error td { color: var(--danger, #b3261e); }

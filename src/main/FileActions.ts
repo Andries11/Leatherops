@@ -6,13 +6,15 @@ import type { PdfResult } from '../services/PdfService';
 import type { SettingsService } from '../services/SettingsService';
 import type { BackupService } from '../infra/BackupService';
 import type { IpcResult } from '../shared/ipc';
+import type { DiagnosticsService } from '../infra/DiagnosticsService';
+import { diagnosticsFileName } from '../infra/DiagnosticsService';
 import { backupFileName } from './backupName';
 
 export interface AppDirs { data: string; logos: string; exports: string; backups: string }
 
 /** Everything that needs a native dialog or the file system lives here, away from the business services. */
 export class FileActions {
-  constructor(private readonly dirs: AppDirs, private readonly settings: SettingsService, private readonly backup: BackupService) {}
+  constructor(private readonly dirs: AppDirs, private readonly settings: SettingsService, private readonly backup: BackupService, private readonly diagnostics: DiagnosticsService) {}
 
   async pickLogo(win: BrowserWindow): Promise<IpcResult<string | null>> {
     const r = await dialog.showOpenDialog(win, { title: 'Choose your logo', properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }] });
@@ -66,5 +68,25 @@ export class FileActions {
   async openDataFolder(): Promise<IpcResult> {
     await shell.openPath(this.dirs.data);
     return { ok: true, value: this.dirs.data };
+  }
+
+  /**
+   * Saves the diagnostics bundle (logs and system facts, no customer data, no database) where the user chooses.
+   * @param win the window the save dialog belongs to
+   * @returns the saved file's path, or null if the user cancelled
+   */
+  async exportDiagnostics(win: BrowserWindow): Promise<IpcResult<string | null>> {
+    mkdirSync(this.dirs.exports, { recursive: true });
+    const r = await dialog.showSaveDialog(win, { title: 'Save diagnostics file', defaultPath: join(this.dirs.exports, diagnosticsFileName(new Date())), filters: [{ name: 'Text', extensions: ['txt'] }] });
+    if (r.canceled || !r.filePath) return { ok: true, value: null };
+    writeFileSync(r.filePath, this.diagnostics.buildBundle(), 'utf8');
+    return { ok: true, value: r.filePath };
+  }
+
+  /** @returns the log folder's path after opening it in the file explorer */
+  async openLogFolder(): Promise<IpcResult> {
+    const dir = join(this.dirs.data, 'logs');
+    await shell.openPath(dir);
+    return { ok: true, value: dir };
   }
 }

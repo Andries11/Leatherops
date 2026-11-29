@@ -1,22 +1,132 @@
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
+import { redactText, redactValue } from './LogRedactor';
 
 export type LogLevel = 'INFO' | 'WARN' | 'ERROR';
 
-/** Structured JSON-lines logger. Stack traces go to the file, never to the UI (spec §8). */
+/** Optional settings for the logger; every one has a safe default. */
+export interface LoggerOptions {
+  /** App version written on every line. */
+  version?: string;
+  /** A file is rolled over when it would grow past this many bytes (default 1,000,000). */
+  maxBytes?: number;
+  /** Most files kept: app.log plus older app.1.log ... (default 5, so about 5 MB at most). */
+  maxFiles?: number;
+}
+
+const CRUMBS_KEPT = 30;
+const FLUSH_AFTER_LINES = 50;
+const FLUSH_AFTER_MS = 250;
+
+/**
+ * Structured JSON-lines logger (spec §8, ticket #97). Stack traces go to the file, never to the UI. Everything is redacted before it is
+ * written (no customer or banking data), files roll over at a size cap, every line carries the session id and app version, and every
+ * ERROR carries the last actions the user took ("breadcrumbs"). It must never crash or slow the app: failures are swallowed and
+ * INFO lines are batched (WARN and ERROR are written at once).
+ */
 export class Logger {
-  constructor(private readonly filePath: string | null) {
-    if (filePath) mkdirSync(dirname(filePath), { recursive: true });
+  readonly session = randomUUID().slice(0, 8);
+  private seq = 0;
+  private size = 0;
+  private buffer: string[] = [];
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private readonly crumbs: { t: string; event: string }[] = [];
+  private readonly maxBytes: number;
+  private readonly maxFiles: number;
+
+  /**
+   * @param filePath where app.log lives, or null for a logger that writes nothing (tests)
+   * @param options version stamp and size limits
+   */
+  constructor(private readonly filePath: string | null, private readonly options: LoggerOptions = {}) {
+    this.maxBytes = options.maxBytes ?? 1_000_000;
+    this.maxFiles = Math.max(1, options.maxFiles ?? 5);
+    if (filePath) {
+      try { mkdirSync(dirname(filePath), { recursive: true }); this.size = existsSync(filePath) ? statSync(filePath).size : 0; } catch { /* never crash */ }
+    }
   }
+
+  /**
+   * Writes a normal line.
+   * @param message short description, no personal data
+   * @param context extra facts (redacted automatically)
+   */
   info(message: string, context?: object): void { this.write('INFO', message, context); }
+
+  /**
+   * Writes a warning (written at once).
+   * @param message short description
+   * @param context extra facts (redacted automatically)
+   */
   warn(message: string, context?: object): void { this.write('WARN', message, context); }
+
+  /**
+   * Writes an error with the user's recent actions attached (written at once).
+   * @param message short description
+   * @param error the thrown value; its stack is kept in the file
+   * @param context extra facts (redacted automatically)
+   */
   error(message: string, error?: unknown, context?: object): void {
-    const err = error instanceof Error ? { name: error.name, message: error.message, stack: error.stack } : error;
-    this.write('ERROR', message, { ...context, error: err });
+    const err = error instanceof Error ? { type: error.name, message: error.message, stack: error.stack ? redactText(error.stack, 1500) : undefined } : error;
+    this.write('ERROR', message, { ...context, error: err, breadcrumbs: this.crumbs.slice() });
   }
+
+  /**
+   * Records something the user did or the app did (a screen opened, a button used). Also remembered as a breadcrumb for later errors.
+   * @param event short slug such as "nav:quotes" or "action:QuoteService.issue"; never personal text
+   * @param context extra facts (redacted automatically)
+   */
+  event(event: string, context?: object): void {
+    const t = new Date().toISOString();
+    this.crumbs.push({ t, event: redactText(event, 80) });
+    if (this.crumbs.length > CRUMBS_KEPT) this.crumbs.shift();
+    this.write('INFO', event, { ...context, kind: 'event' });
+  }
+
+  /**
+   * @returns the last (up to 30) events, oldest first
+   */
+  breadcrumbs(): { t: string; event: string }[] { return this.crumbs.slice(); }
+
+  /**
+   * @returns the log files that exist, newest first (app.log, app.1.log ...), or an empty list for a logger without a file
+   */
+  files(): string[] {
+    if (!this.filePath) return [];
+    return Array.from({ length: this.maxFiles }, (_, i) => this.fileAt(i)).filter(f => existsSync(f));
+  }
+
+  /** Writes any batched lines now. Call before reading the log and when the app quits. */
+  flush(): void {
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    if (!this.filePath || this.buffer.length === 0) { this.buffer = []; return; }
+    const text = this.buffer.join('');
+    this.buffer = [];
+    try {
+      if (this.size > 0 && this.size + text.length > this.maxBytes) this.rotate();
+      appendFileSync(this.filePath, text);
+      this.size += text.length;
+    } catch { /* logging must never crash the app */ }
+  }
+
+  private fileAt(i: number): string { return i === 0 ? this.filePath! : this.filePath!.replace(/\.log$/, `.${i}.log`); }
+
+  private rotate(): void {
+    try {
+      rmSync(this.fileAt(this.maxFiles - 1), { force: true });
+      for (let i = this.maxFiles - 2; i >= 0; i--) if (existsSync(this.fileAt(i))) renameSync(this.fileAt(i), this.fileAt(i + 1));
+      this.size = 0;
+    } catch { /* a failed roll-over must not stop logging */ }
+  }
+
   private write(level: LogLevel, message: string, context?: object): void {
     if (!this.filePath) return;
-    try { appendFileSync(this.filePath, JSON.stringify({ t: new Date().toISOString(), level, message, ...context }) + '\n'); }
-    catch { /* logging must never crash the app */ }
+    try {
+      const line = JSON.stringify({ t: new Date().toISOString(), level, session: this.session, v: this.options.version, seq: ++this.seq, message: redactText(message), ...(redactValue(context ?? {}) as object) }) + '\n';
+      this.buffer.push(line);
+      if (level !== 'INFO' || this.buffer.length >= FLUSH_AFTER_LINES) this.flush();
+      else if (!this.timer) { this.timer = setTimeout(() => this.flush(), FLUSH_AFTER_MS); this.timer.unref?.(); }
+    } catch { /* logging must never crash the app */ }
   }
 }

@@ -1,4 +1,5 @@
 import { h } from './dom.js';
+import { Tracker } from './Tracker.js';
 import type { AppContext, View } from './View.js';
 
 type Factory = (ctx: AppContext, params: string[]) => View;
@@ -32,10 +33,11 @@ export class Router {
       const token = ++this.token;
       const view = r.factory(this.ctx, m.slice(1));
       const container = h('div', { class: 'screen' });
-      try { await view.render(container); } catch (e) { this.ctx.notify.error('This screen could not be loaded.'); console.error(e); }
+      try { await view.render(container); } catch (e) { this.ctx.notify.error('This screen could not be loaded.'); console.error(e); Tracker.send('error', 'screen-load-failed', `${r.nav}: ${(e as Error)?.message ?? ''}`); }
       if (token !== this.token) return;
       this.outlet.replaceChildren(container);
       this.onNavigate(r.nav);
+      Tracker.send('nav', r.nav);
       document.title = `${view.title} · Leather Quoting System`;
       this.outlet.scrollTop = 0;
       this.outlet.focus();

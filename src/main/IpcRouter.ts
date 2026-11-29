@@ -2,6 +2,8 @@ import { Logger } from '../infra/Logger';
 import { NotFoundError, ValidationError } from '../domain/errors';
 import type { IpcResult } from '../shared/ipc';
 
+const SLOW_CALL_MS = 500;
+
 /**
  * Dispatches renderer calls to service methods that are EXPLICITLY allowlisted (see ipcAllowlist.ts); renderer-supplied
  * names are never resolved through the prototype chain. Pure TypeScript (no Electron import) so it is unit-tested. Unexpected errors are logged with their stack and replaced by a safe message (spec §8).
@@ -20,7 +22,10 @@ export class IpcRouter {
       const service = has(this.allowlist, serviceName) && this.allowlist[serviceName].includes(method) && has(this.services, serviceName) ? this.services[serviceName] : null;
       const fn = service ? IpcRouter.classMethod(service, method) : null;
       if (!service || !fn) throw new ValidationError('Unknown operation.');
+      const started = Date.now();
       const value = await fn.apply(service, args);
+      const took = Date.now() - started;
+      if (took > SLOW_CALL_MS) this.logger.warn('slow call', { call: `${serviceName}.${method}`, ms: took });   // #97: names and timings only, never arguments
       return { ok: true, value: value === undefined ? null : value };
     } catch (e) {
       return this.fail(e, `${String(serviceName)}.${String(method)}`);

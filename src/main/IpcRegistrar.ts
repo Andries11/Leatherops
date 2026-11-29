@@ -10,6 +10,7 @@ export interface IpcLike { handle(channel: string, listener: (event: SenderEvent
 export interface FilesPort {
   pickLogo(): Promise<IpcResult>; previewPdf(pdf: PdfResult): Promise<IpcResult>; savePdf(pdf: PdfResult): Promise<IpcResult>;
   createBackup(): Promise<IpcResult>; restoreBackup(): Promise<IpcResult>; openDataFolder(): Promise<IpcResult>;
+  exportDiagnostics(): Promise<IpcResult>; openLogFolder(): Promise<IpcResult>;
 }
 export interface PdfPort { renderQuote(id: number): Promise<PdfResult>; renderInvoice(id: number): Promise<PdfResult> }
 
@@ -34,6 +35,8 @@ export class IpcRegistrar {
     this.guarded(ipc, CHANNELS.createBackup, 'backup', () => files.createBackup());
     this.guarded(ipc, CHANNELS.restoreBackup, 'restore', () => files.restoreBackup());
     this.guarded(ipc, CHANNELS.openDataFolder, 'openDataFolder', () => files.openDataFolder());
+    this.guarded(ipc, CHANNELS.exportDiagnostics, 'exportDiagnostics', () => files.exportDiagnostics());
+    this.guarded(ipc, CHANNELS.openLogFolder, 'openLogFolder', () => files.openLogFolder());
   }
 
   private guarded(ipc: IpcLike, channel: string, label: string, run: (e: SenderEvent, ...a: any[]) => Promise<unknown>): void {

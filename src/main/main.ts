@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { autoUpdater } from 'electron-updater'; // the ONLY place the app touches the network (optional update check, issue #31)
 import { Database } from '../infra/Database';
 import { Logger } from '../infra/Logger';
+import { RunMarker } from '../infra/RunMarker';
 import { AppContainer } from './AppContainer';
 import { AppPreferences } from './AppPreferences';
 import type { UpdaterPort } from './UpdateService';
@@ -22,6 +23,7 @@ class Application {
   private container!: AppContainer;
   private router!: IpcRouter;
   private files!: FileActions;
+  private marker!: RunMarker;
 
   start(): void {
     if (!app.requestSingleInstanceLock()) { app.quit(); return; }
@@ -34,7 +36,11 @@ class Application {
     const data = join(app.getPath('userData'), 'data');
     const dirs: AppDirs = { data, logos: join(data, 'logos'), exports: join(app.getPath('documents'), 'Leather Quoting', 'Exports'), backups: join(app.getPath('documents'), 'Leather Quoting', 'Backups') };
     mkdirSync(data, { recursive: true });
-    this.logger = new Logger(join(data, 'logs', 'app.log'));
+    this.logger = new Logger(join(data, 'logs', 'app.log'), { version: app.getVersion() });
+    this.marker = new RunMarker(join(data, 'logs', 'running.marker'));
+    if (this.marker.begin()) this.logger.warn('previous run did not exit cleanly (crash, power cut or forced close)');
+    this.logger.info('app started', { packaged: app.isPackaged, electron: process.versions.electron, node: process.versions.node, platform: process.platform });
+    app.on('before-quit', () => { this.logger.info('app quit'); this.logger.flush(); this.marker.end(); });
     process.on('uncaughtException', e => this.logger.error('uncaught exception', e));
     process.on('unhandledRejection', e => this.logger.error('unhandled rejection', e));
 
@@ -51,7 +57,7 @@ class Application {
       isExistingInstall: existingInstall,
     });
     this.router = new IpcRouter(this.container.ipcServices, IPC_ALLOWLIST, this.logger);
-    this.files = new FileActions(dirs, this.container.settingsService, this.container.backupService);
+    this.files = new FileActions(dirs, this.container.settingsService, this.container.backupService, this.container.diagnosticsService);
     this.registerIpc();
     Menu.setApplicationMenu(null);
     this.createWindow();
@@ -73,6 +79,7 @@ class Application {
       files: {
         pickLogo: () => this.files.pickLogo(win()), previewPdf: pdf => this.files.previewPdf(pdf), savePdf: pdf => this.files.savePdf(win(), pdf),
         createBackup: () => this.files.createBackup(win()), restoreBackup: () => this.files.restoreBackup(win()), openDataFolder: () => this.files.openDataFolder(),
+        exportDiagnostics: () => this.files.exportDiagnostics(win()), openLogFolder: () => this.files.openLogFolder(),
       },
     }).register(ipcMain);
   }
@@ -87,6 +94,11 @@ class Application {
     this.win.on('page-title-updated', (e, title) => { e.preventDefault(); this.win?.setTitle(windowTitle(app.getVersion(), title)); });
     this.win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     this.win.webContents.on('will-navigate', e => e.preventDefault());
+    // #97: window and renderer problems go to the log (names and codes only).
+    this.win.webContents.on('render-process-gone', (_e, d) => this.logger.error('render process gone', undefined, { reason: d.reason, exitCode: d.exitCode }));
+    this.win.webContents.on('did-fail-load', (_e, code, desc) => this.logger.error('page failed to load', undefined, { code, desc }));
+    this.win.on('unresponsive', () => this.logger.warn('window unresponsive'));
+    app.on('child-process-gone', (_e, d) => this.logger.warn('child process gone', { type: d.type, reason: d.reason }));
     void this.win.loadFile(join(__dirname, '..', 'ui', 'index.html')); // opens straight to the Dashboard: no login (spec §2.2)
   }
 
