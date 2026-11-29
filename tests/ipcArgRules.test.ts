@@ -67,7 +67,7 @@ describe('R3 the calls the screens really make', () => {
     ['SettingsService', 'load', []], ['SettingsService', 'update', [{ businessName: 'X' }]], ['DashboardService', 'load', []],
     ['UpdateService', 'status', []], ['UpdateService', 'checkNow', []], ['UpdateService', 'setEnabled', [true]],
     ['WhatsNewService', 'pending', []], ['WhatsNewService', 'acknowledge', []],
-    ['DiagnosticsService', 'recent', [{ level: 'ERROR', search: 'x', limit: 200 }]], ['DiagnosticsService', 'recent', []], ['DiagnosticsService', 'summary', []], ['DiagnosticsService', 'clear', []],
+    ['DiagnosticsService', 'recent', [{ level: 'ERROR', search: 'x', limit: 200 }]], ['DiagnosticsService', 'recent', []], ['DiagnosticsService', 'summary', []], ['DiagnosticsService', 'storage', []], ['DiagnosticsService', 'clear', []],
     ['DiagnosticsService', 'recordEvent', [{ type: 'nav', name: 'quotes' }]],
   ];
   it.each(ok)('%s.%s %j passes', (s, m, args) => { expect(() => checkArgs(s, m, args)).not.toThrow(); });

@@ -9,6 +9,8 @@ import type { LogRow } from '../types.js';
  */
 export class DiagnosticsPanel {
   private readonly info = h('p', { class: 'muted', id: 'diag-info' }, 'Loading…');
+  private readonly storage = h('p', { class: 'muted', id: 'diag-storage' });
+  private readonly warnings = h('div', { id: 'diag-warnings', role: 'status' });
   private readonly rows = h('tbody', { id: 'diag-rows' });
   private readonly level = h('select', { id: 'diag-level', onchange: () => void this.load() },
     h('option', { value: '' }, 'All'), h('option', { value: 'WARN' }, 'Warnings'), h('option', { value: 'ERROR' }, 'Errors')) as HTMLSelectElement;
@@ -23,7 +25,7 @@ export class DiagnosticsPanel {
     return h('section', { class: 'panel diagnostics' },
       h('h2', {}, 'Diagnostics'),
       h('p', { class: 'muted' }, 'The app keeps a small activity and error log on this computer. It holds no customer details and is never sent anywhere by the app. If something goes wrong, save the file below and send it to your developer.'),
-      this.info,
+      this.info, this.storage, this.warnings,
       h('div', { class: 'logo-row' },
         h('button', { class: 'btn btn-primary', type: 'button', id: 'diag-export', onclick: () => void this.run(async () => {
           const path = await this.ctx.services.api.exportDiagnostics();
@@ -49,6 +51,10 @@ export class DiagnosticsPanel {
     await this.run(async () => {
       const s = await this.ctx.services.diagnostics.summary();
       this.info.textContent = `${s.files} log file(s), ${(s.bytes / 1024).toFixed(0)} KB. ${s.errors} error(s)${s.lastErrorAt ? `, last at ${new Date(s.lastErrorAt).toLocaleString()}` : ''}.`;
+      const st = await this.ctx.services.diagnostics.storage();
+      const size = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+      this.storage.textContent = `Disk use: database ${size(st.databaseBytes)}, log files ${size(st.logsBytes)}${st.backupsBytes === null ? '' : `, Backups folder ${size(st.backupsBytes)}`}.`;
+      this.warnings.replaceChildren(...st.warnings.map(w => h('p', { class: 'warn' }, w)));
       await this.load();
     });
   }

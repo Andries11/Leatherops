@@ -69,6 +69,7 @@ class Application {
       isPackaged: app.isPackaged,
       readChangelog: () => { try { return readFileSync(join(app.getAppPath(), 'CHANGELOG.md'), 'utf8'); } catch { return null; } },
       isExistingInstall: existingInstall,
+      backupsDir: dirs.backups,
     });
     this.router = new IpcRouter(this.container.ipcServices, IPC_ALLOWLIST, this.logger);
     this.files = new FileActions(dirs, this.container.settingsService, this.container.backupService, this.container.diagnosticsService, this.previews,
