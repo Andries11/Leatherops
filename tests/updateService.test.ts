@@ -120,6 +120,7 @@ describe('A4 download in the background, install on quit, never a prompt or imme
   });
   it('progress is clamped to 0..100', async () => {
     const { service, updater } = make(); service.start(); await settle();
+    updater.emit('update-available', { version: '0.3.0' });   // CHANGED in #117: a progress event is only meaningful for an accepted update (it used to show "Downloading version  (40%)" with no version)
     updater.emit('download-progress', { percent: 250 }); expect(service.status().progressPercent).toBe(100);
     updater.emit('download-progress', { percent: -5 }); expect(service.status().progressPercent).toBe(0);
   });
