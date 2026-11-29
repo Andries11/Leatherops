@@ -32,6 +32,7 @@ export class Logger {
   private buffer: string[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private readonly crumbs: { t: string; event: string }[] = [];
+  private maskTerms: (text: string) => string = t => t;
   private readonly maxBytes: number;
   private readonly maxFiles: number;
 
@@ -45,6 +46,25 @@ export class Logger {
     if (filePath) {
       try { mkdirSync(dirname(filePath), { recursive: true }); this.size = existsSync(filePath) ? statSync(filePath).size : 0; } catch { /* never crash */ }
     }
+  }
+
+  /**
+   * Installs the mask for known customer names, applied to every piece of text before it is written (ticket #158).
+   * @param mask replaces known names in a text, for example `SensitiveTerms.mask`
+   */
+  setTermMasker(mask: (text: string) => string): void { this.maskTerms = mask; }
+
+  /**
+   * Applies the name mask to every text inside a value (never to keys).
+   * @param value a message, a context object, an array or a nested mix of them
+   * @param depth how deep we are (callers leave this out)
+   * @returns a copy with known names masked
+   */
+  private maskDeep(value: unknown, depth = 0): unknown {
+    if (typeof value === 'string') return this.maskTerms(value);
+    if (depth >= 6 || value === null || typeof value !== 'object') return value;
+    if (Array.isArray(value)) return value.map(v => this.maskDeep(v, depth + 1));
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, this.maskDeep(v, depth + 1)]));
   }
 
   /**
@@ -136,7 +156,8 @@ export class Logger {
   private write(level: LogLevel, message: string, context?: object): void {
     if (!this.filePath) return;
     try {
-      const line = JSON.stringify({ t: new Date().toISOString(), level, session: this.session, v: this.options.version, seq: ++this.seq, message: redactText(message), ...(redactValue(context ?? {}) as object) }) + '\n';
+      // The context goes FIRST so it can never overwrite the real fields (a context key called "level" or "message" used to replace them).
+      const line = JSON.stringify({ ...(redactValue(this.maskDeep(context ?? {})) as object), t: new Date().toISOString(), level, session: this.session, v: this.options.version, seq: ++this.seq, message: redactText(this.maskTerms(message)) }) + '\n';
       this.buffer.push(line);
       if (level !== 'INFO' || this.buffer.length >= FLUSH_AFTER_LINES) this.flush();
       else if (!this.timer) { this.timer = setTimeout(() => this.flush(), FLUSH_AFTER_MS); this.timer.unref?.(); }
