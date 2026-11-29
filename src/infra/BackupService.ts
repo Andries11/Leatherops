@@ -67,7 +67,11 @@ export class BackupService {
    * 2. a safety copy of the live data is taken and checked;
    * 3. the backup is swapped in with one rename; if opening it fails the safety copy is put back.
    * @param file the backup file to restore
-   * @throws ValidationError saying what happened, and that the previous data was put back
+   * @throws ValidationError with a friendly message, whose wording depends on how far it got:
+   *   - "... not usable" / "... could not be opened by this version": the backup was refused before anything changed ("nothing was changed");
+   *   - "... could not make a safe copy ...": the safety copy was bad, so it stopped before touching the live data ("nothing was changed");
+   *   - "... could not be restored. Your previous data was put back": the restored file failed to open and the safety copy was put back and reopened;
+   *   - "... could not be restored and your data could not be reopened automatically": it names the safety copy file so nothing is lost.
    */
   async restoreBackup(file: string): Promise<void> {
     this.validateBackup(file);

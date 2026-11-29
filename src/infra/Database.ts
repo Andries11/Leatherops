@@ -83,7 +83,11 @@ export class Database {
    */
   get schemaVersion(): number { return this.raw.pragma('user_version', { simple: true }) as number; }
 
-  /** Runs `fn` in a transaction; any throw rolls everything back (NFR-07). */
+  /**
+   * Runs `fn` in a transaction; any throw rolls everything back (NFR-07).
+   * @param fn the work to do; its return value is passed on
+   * @returns whatever `fn` returned
+   */
   transaction<T>(fn: () => T): T { return this.raw.transaction(fn)(); }
 
   /**

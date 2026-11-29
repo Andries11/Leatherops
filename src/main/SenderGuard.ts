@@ -43,7 +43,7 @@ export class SenderGuard {
   }
 
   /**
-   * Makes a file path comparable (separators and, on Windows, letter case).
+   * Makes a file path comparable: on Windows it lowercases the path (Windows paths ignore letter case); elsewhere the path is returned unchanged.
    * @param path the path to compare
    * @returns the normalised path
    */

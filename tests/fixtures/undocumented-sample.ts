@@ -10,4 +10,7 @@ export class Sample {
 
   /** Says hello. */
   greet(name: string) { return `hello ${name}`; }
+
+  /** Runs something in a wrapper (a generic method: the checker must not skip it). */
+  wrap<T>(fn: () => T): T { return fn(); }
 }

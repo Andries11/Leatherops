@@ -19,7 +19,6 @@ export class FileActions {
    * @param settings the settings service (to check a chosen logo)
    * @param backup the backup service
    * @param diagnostics the diagnostics service (builds the support file)
-   * @param previews the temporary preview folder (cleared at start and quit)
    */
   constructor(private readonly dirs: AppDirs, private readonly settings: SettingsService, private readonly backup: BackupService, private readonly diagnostics: DiagnosticsService) {}
 

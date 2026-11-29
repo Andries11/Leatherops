@@ -13,7 +13,7 @@ const files = (): string[] => [...(existsSync(DIR) ? readdirSync(DIR).filter(f =
 const read = (f: string) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
 
 const CLASS = /^(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+(\w+)/;
-const METHOD = /^ {2}(?:(?:private|public|protected|static|async|readonly|override)\s+)*(?:(?:get|set)\s+)?(constructor|[A-Za-z_]\w*)\s*\(/;
+const METHOD = /^ {2}(?:(?:private|public|protected|static|async|readonly|override)\s+)*(?:(?:get|set)\s+)?(constructor|[A-Za-z_]\w*)\s*(?:<[^>(]*>)?\s*\(/;     // an optional <T> after the name: generic methods count too
 const NOT_METHODS = new Set(['if', 'for', 'while', 'switch', 'catch', 'function', 'return', 'super', 'UNIQUE']);   // UNIQUE( is SQL inside a template string, not a method
 
 /** Reads the text of the parameter list starting at the "(" of `lines[i]` (it may continue on later lines) and what follows it up to the "{". */
@@ -80,5 +80,7 @@ describe('code documentation (#71)', () => {
     expect(bad.join('\n')).toMatch(/@param amount is missing/);
     expect(bad.join('\n')).toMatch(/@returns is missing/);
     expect(bad.join('\n')).toMatch(/does not declare its return type/);
+    expect(bad.join('\n')).toMatch(/wrap\(\): @param fn is missing/);                 // #148 (Frenchie): a generic method is checked too
+    expect(bad.join('\n')).toMatch(/wrap\(\): @returns is missing/);
   });
 });
