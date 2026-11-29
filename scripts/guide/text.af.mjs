@@ -276,6 +276,19 @@ export default {
         { kind: 'warning', text: 'As die program vir jou gesê het dit het nie die vorige keer behoorlik toegemaak nie, stoor die diagnostiese leêr hier en stuur dit.' },
       ],
     },
+    help: {
+      title: 'Hulp (Help)',
+      summary: 'Die gidse, en wat om te doen as iets verkeerd loop.',
+      marks: [
+        '"User guide (English)": maak hierdie gids in jou PDF-leser oop.',
+        '"Gebruikersgids (Afrikaans)": maak die Afrikaanse gids in jou PDF-leser oop.',
+        '"Go to Settings and Diagnostics": neem jou na die bladsy waar jy die diagnostiese leêr kan stoor om aan jou ontwikkelaar te stuur.',
+        'Die weergawe van Quote.ED wat jy gebruik. Sê vir jou ontwikkelaar hierdie nommer as jy om hulp vra.',
+      ],
+      notes: [
+        { kind: 'tip', text: 'Die gidse is op jou rekenaar, so hulle gaan oop selfs sonder die internet.' },
+      ],
+    },
     backup: {
       title: 'Rugsteun en herstel (Backup & restore)',
       summary: 'Alles word op hierdie rekenaar gestoor. \'n Rugsteun hou \'n veilige kopie van al jou kliënte, produkte, kwotasies en fakture in een leêr.',

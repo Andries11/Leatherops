@@ -11,4 +11,5 @@ contextBridge.exposeInMainWorld('lq', {
   openDataFolder: () => ipcRenderer.invoke('lq:openDataFolder'),
   exportDiagnostics: () => ipcRenderer.invoke('lq:exportDiagnostics'),
   openLogFolder: () => ipcRenderer.invoke('lq:openLogFolder'),
+  openGuide: (language: 'en' | 'af') => ipcRenderer.invoke('lq:openGuide', language),
 });

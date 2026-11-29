@@ -275,6 +275,19 @@ export default {
         { kind: 'warning', text: 'If the app told you it did not close properly last time, save the diagnostics file here and send it.' },
       ],
     },
+    help: {
+      title: 'Help',
+      summary: 'The guides, and what to do when something goes wrong.',
+      marks: [
+        'User guide (English): opens this guide in your PDF viewer.',
+        'Gebruikersgids (Afrikaans): opens the Afrikaans guide in your PDF viewer.',
+        'Go to Settings and Diagnostics: takes you to the page where you can save the diagnostics file to send to your developer.',
+        'The version of Quote.ED you are using. Tell your developer this number if you ask for help.',
+      ],
+      notes: [
+        { kind: 'tip', text: 'The guides are on your computer, so they open even without the internet.' },
+      ],
+    },
     backup: {
       title: 'Backup and restore',
       summary: 'Everything is stored on this computer. A backup keeps a safe copy of all your customers, products, quotes and invoices in one file.',

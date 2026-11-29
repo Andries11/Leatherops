@@ -2,6 +2,7 @@ import { Logger } from '../infra/Logger';
 import { CHANNELS, IpcResult, PdfAction, PdfKind } from '../shared/ipc';
 import type { PdfResult } from '../services/PdfService';
 import type { SenderEvent, SenderGuard } from './SenderGuard';
+import { GuideFiles, type GuideLanguage } from './GuideFiles';
 import type { IpcRouter } from './IpcRouter';
 
 export interface IpcLike { handle(channel: string, listener: (event: SenderEvent, ...args: any[]) => unknown): void }
@@ -50,6 +51,12 @@ export interface FilesPort {
    * @returns the folder path
    */
   openLogFolder(): Promise<IpcResult>;
+  /**
+   * Opens a user guide in the system PDF viewer.
+   * @param language the validated language, "en" or "af"
+   * @returns the file path, or a friendly error
+   */
+  openGuide(language: GuideLanguage): Promise<IpcResult>;
 }
 export interface PdfPort { renderQuote(id: number): Promise<PdfResult>; renderInvoice(id: number): Promise<PdfResult> }
 
@@ -83,6 +90,7 @@ export class IpcRegistrar {
     this.guarded(ipc, CHANNELS.openDataFolder, 'openDataFolder', () => files.openDataFolder());
     this.guarded(ipc, CHANNELS.exportDiagnostics, 'exportDiagnostics', () => files.exportDiagnostics());
     this.guarded(ipc, CHANNELS.openLogFolder, 'openLogFolder', () => files.openLogFolder());
+    this.guarded(ipc, CHANNELS.openGuide, 'openGuide', async (_e, language) => files.openGuide(GuideFiles.language(language)));   // anything but "en"/"af" is refused here, before any file is touched
   }
 
   /**

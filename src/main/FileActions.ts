@@ -1,5 +1,5 @@
 import { BrowserWindow, dialog, shell } from 'electron';
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import type { PdfResult } from '../services/PdfService';
 import type { SettingsService } from '../services/SettingsService';
@@ -9,6 +9,7 @@ import type { DiagnosticsService } from '../infra/DiagnosticsService';
 import { diagnosticsFileName } from '../infra/DiagnosticsService';
 import { backupFileName } from './backupName';
 import { PreviewFolder } from './PreviewFolder';
+import { GuideFiles, type GuideLanguage } from './GuideFiles';
 
 export interface AppDirs { data: string; logos: string; exports: string; backups: string }
 
@@ -20,8 +21,9 @@ export class FileActions {
    * @param backup the backup service
    * @param diagnostics the diagnostics service (builds the support file)
    * @param previews the temporary preview folder (cleared at start and quit)
+   * @param guides where the two user-guide PDFs are
    */
-  constructor(private readonly dirs: AppDirs, private readonly settings: SettingsService, private readonly backup: BackupService, private readonly diagnostics: DiagnosticsService, private readonly previews: PreviewFolder = new PreviewFolder()) {}
+  constructor(private readonly dirs: AppDirs, private readonly settings: SettingsService, private readonly backup: BackupService, private readonly diagnostics: DiagnosticsService, private readonly previews: PreviewFolder = new PreviewFolder(), private readonly guides: GuideFiles = new GuideFiles('')) {}
 
   /**
    * Lets the user pick a logo and keeps our own copy of it.
@@ -123,5 +125,17 @@ export class FileActions {
     const dir = join(this.dirs.data, 'logs');
     await shell.openPath(dir);
     return { ok: true, value: dir };
+  }
+
+  /**
+   * Opens one of the two user guides in the system PDF viewer (ticket #171).
+   * @param language the validated language, "en" or "af"
+   * @returns the file path, or a friendly error when the file is missing or no PDF viewer could open it
+   */
+  async openGuide(language: GuideLanguage): Promise<IpcResult> {
+    const file = this.guides.pathFor(language);
+    if (!existsSync(file)) return { ok: false, message: 'The guide file was not found. Please ask your developer to reinstall the app.' };
+    const err = await shell.openPath(file);
+    return err ? { ok: false, message: 'The guide could not be opened because no PDF viewer is available on this computer.' } : { ok: true, value: file };
   }
 }

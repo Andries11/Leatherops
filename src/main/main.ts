@@ -17,6 +17,7 @@ import { IpcRegistrar } from './IpcRegistrar';
 import { SenderGuard } from './SenderGuard';
 import { AppDirs, FileActions } from './FileActions';
 import { PreviewFolder } from './PreviewFolder';
+import { GuideFiles } from './GuideFiles';
 
 /** Electron shell: window lifecycle + wiring. Business logic lives in services, never here. */
 class Application {
@@ -71,7 +72,8 @@ class Application {
       backupsDir: dirs.backups,
     });
     this.router = new IpcRouter(this.container.ipcServices, IPC_ALLOWLIST, this.logger);
-    this.files = new FileActions(dirs, this.container.settingsService, this.container.backupService, this.container.diagnosticsService, this.previews);
+    this.files = new FileActions(dirs, this.container.settingsService, this.container.backupService, this.container.diagnosticsService, this.previews,
+      new GuideFiles(app.isPackaged ? join(process.resourcesPath, 'user-guide') : join(app.getAppPath(), 'docs', 'user-guide')));
     this.registerIpc();
     Menu.setApplicationMenu(null);
     this.createWindow();
@@ -100,7 +102,7 @@ class Application {
       files: {
         pickLogo: () => this.files.pickLogo(win()), previewPdf: pdf => this.files.previewPdf(pdf), savePdf: pdf => this.files.savePdf(win(), pdf),
         createBackup: () => this.files.createBackup(win()), restoreBackup: () => this.files.restoreBackup(win()), openDataFolder: () => this.files.openDataFolder(),
-        exportDiagnostics: () => this.files.exportDiagnostics(win()), openLogFolder: () => this.files.openLogFolder(),
+        exportDiagnostics: () => this.files.exportDiagnostics(win()), openLogFolder: () => this.files.openLogFolder(), openGuide: language => this.files.openGuide(language),
       },
     }).register(ipcMain);
   }
