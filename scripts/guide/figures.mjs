@@ -64,6 +64,9 @@ export const FIGURES = [
     { sel: 'textarea[name=bankingDetails]' }, { sel: 'textarea[name=defaultTerms]' }, { sel: 'textarea[name=defaultNotes]' }, { sel: 'textarea[name=defaultDepositText]' }, { sel: 'input[name=defaultExpiryDays]' },
     { sel: 'input[name=defaultPaymentTerms]' }, { sel: 'button:has-text("Choose logo")' }, { sel: '#update-toggle' }, { sel: 'button:has-text("Check now")' }, { sel: 'button:has-text("Save settings")' },
   ] },
+  { id: 'diagnostics', route: '/settings', covers: [], size: [1200, 1700], region: 'auto', marks: [
+    { sel: '#diag-info' }, { sel: '#diag-export' }, { sel: 'button:has-text("Open log folder")' }, { sel: 'button:has-text("Clear log")' }, { sel: '#diag-level' }, { sel: '#diag-table' },
+  ] },
   { id: 'backup', route: '/backup', covers: ['/backup'], size: [1200, 720], marks: [
     { sel: 'button:has-text("Create backup")' }, { sel: 'button:has-text("Restore backup")' }, { sel: 'button:has-text("Open data folder")' },
   ] },

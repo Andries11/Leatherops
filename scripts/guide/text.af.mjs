@@ -260,6 +260,22 @@ export default {
         { kind: 'note', text: 'Nuwe weergawes laai stil af en word geïnstalleer die volgende keer as jy die program toemaak. Wag \'n paar sekondes voor jy dit weer oopmaak.' },
       ],
     },
+    diagnostics: {
+      title: 'As iets verkeerd loop: stuur die diagnostiese leêr (diagnostics file)',
+      summary: 'Die program hou \'n klein aktiwiteit- en foutlêer op hierdie rekenaar. Dit bevat geen kliëntbesonderhede nie en die program stuur dit nooit êrens heen nie. As iets verkeerd loop en jy dit nie kan verduidelik nie, stoor een leêr en stuur dit aan jou ontwikkelaar.',
+      marks: [
+        'Opsomming: hoeveel loglêers daar is, hoe groot hulle is, en hoeveel foute aangeteken is.',
+        '"Save diagnostics file": stoor EEN klein leêr. Kies waar om dit te sit en stuur dit dan aan jou ontwikkelaar (byvoorbeeld op WhatsApp of e-pos).',
+        '"Open log folder": wys die loglêers in Windows Explorer. Jy het dit nie nodig tensy jou ontwikkelaar daarvoor vra nie.',
+        '"Clear log": vee die log uit nadat jy bevestig het. Jou kwotasies en kliënte word nie aangeraak nie.',
+        '"Show": kies All, Warnings of Errors om minder reëls te sien.',
+        'Die lys van onlangse gebeurtenisse, nuutste eerste. Dit wys skerms wat jy oopgemaak het en wat die program gedoen het, nooit wat jy ingetik het nie.',
+      ],
+      notes: [
+        { kind: 'note', text: 'Die leêr bevat geen kliëntname, foonnommers, adresse of bankbesonderhede nie, en dit bevat nie jou databasis nie.' },
+        { kind: 'warning', text: 'As die program vir jou gesê het dit het nie die vorige keer behoorlik toegemaak nie, stoor die diagnostiese leêr hier en stuur dit.' },
+      ],
+    },
     backup: {
       title: 'Rugsteun en herstel (Backup & restore)',
       summary: 'Alles word op hierdie rekenaar gestoor. \'n Rugsteun hou \'n veilige kopie van al jou kliënte, produkte, kwotasies en fakture in een leêr.',
