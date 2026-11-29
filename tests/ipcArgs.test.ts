@@ -1,3 +1,5 @@
+// NOTE (#120): the shape tests (A1/A2) use a method name with no per-method rule on purpose, so only the overall shape layer is exercised;
+// the per-method rules are tested in tests/ipcArgRules.test.ts.
 // Ticket #76 item 1 (owner: yes, a light version). Requirements:
 //   A1 A call carries at most 8 arguments.
 //   A2 Every argument is plain data: text (at most 100,000 characters), finite numbers, true/false, null, and plain objects/arrays at most 6 levels deep.
@@ -14,21 +16,21 @@ import { customerInput, memoryApp } from './helpers';
 
 describe('A1/A2 argument shape', () => {
   it('accepts ordinary data', () => {
-    expect(() => checkArgs('CustomerService', 'search', ['abc', true])).not.toThrow();
+    expect(() => checkArgs('Shape', 'only', ['abc', true])).not.toThrow();
     expect(() => checkArgs('CustomerService', 'create', [{ name: 'A', nested: { list: [1, 2, null, 'x'] } }])).not.toThrow();
   });
   it('refuses more than 8 arguments', () => {
-    expect(() => checkArgs('CustomerService', 'search', Array(8).fill(1))).not.toThrow();
-    expect(() => checkArgs('CustomerService', 'search', Array(9).fill(1))).toThrow(/Bad request/);
+    expect(() => checkArgs('Shape', 'only', Array(8).fill(1))).not.toThrow();
+    expect(() => checkArgs('Shape', 'only', Array(9).fill(1))).toThrow(/Bad request/);
   });
   it.each([
     ['a function', () => 1], ['a symbol', Symbol('x')], ['a bigint', 5n], ['NaN', NaN], ['Infinity', Infinity], ['a Date', new Date()], ['a Map', new Map()],
     ['text over 100,000 characters', 'x'.repeat(100_001)],
     ['an object nested 7 deep', { a: { a: { a: { a: { a: { a: { a: 1 } } } } } } }],
-  ])('refuses %s', (_n, v) => { expect(() => checkArgs('CustomerService', 'search', [v])).toThrow(/Bad request/); });
+  ])('refuses %s', (_n, v) => { expect(() => checkArgs('Shape', 'only', [v])).toThrow(/Bad request/); });
   it('accepts exactly 100,000 characters and 6 levels', () => {
-    expect(() => checkArgs('CustomerService', 'search', ['x'.repeat(100_000)])).not.toThrow();
-    expect(() => checkArgs('CustomerService', 'search', [{ a: { a: { a: { a: { a: 1 } } } } }])).not.toThrow();
+    expect(() => checkArgs('Shape', 'only', ['x'.repeat(100_000)])).not.toThrow();
+    expect(() => checkArgs('Shape', 'only', [{ a: { a: { a: { a: { a: 1 } } } } }])).not.toThrow();
   });
 });
 
