@@ -58,6 +58,13 @@ export class AppContainer {
   readonly whatsNewService?: WhatsNewService;
   readonly diagnosticsService: DiagnosticsService;
 
+  /**
+   * Builds every repository and service around one database.
+   * @param database the open database
+   * @param logger where problems are logged (default: nothing is written)
+   * @param clock the time source (replaceable in tests)
+   * @param platform things that come from the running Electron app (updater, preferences, version); omit in tests that need none
+   */
   constructor(readonly database: Database, readonly logger: Logger = new Logger(null), clock: Clock = new SystemClock(), platform?: PlatformServices) {
     const r = this.repositories = {
       settings: new SettingsRepository(database), customers: new CustomerRepository(database), products: new ProductRepository(database),
@@ -82,7 +89,10 @@ export class AppContainer {
     }
   }
 
-  /** Services callable from the UI over IPC. Anything not listed here is unreachable from the renderer. */
+  /**
+   * The services the screen may call through the IPC router (the allowlist decides which methods).
+   * @returns the services by name, with the update and what's-new services only when a platform was given
+   */
   get ipcServices(): Record<string, object> {
     return {
       SettingsService: this.settingsService, CustomerService: this.customerService, ProductService: this.productService,

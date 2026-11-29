@@ -92,7 +92,10 @@ export class DiagnosticsService {
     ].join('\n');
   }
 
-  /** All log lines, oldest first, across the rotated files. */
+  /**
+   * All log lines across the rotated files.
+   * @returns the lines, oldest first
+   */
   private lines(): string[] {
     this.logger.flush();
     return this.logger.files().reverse().flatMap(f => existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean) : []);

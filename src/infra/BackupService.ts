@@ -11,8 +11,16 @@ const REQUIRED_TABLES = ['seller_settings', 'customer', 'product', 'material', '
 
 /** Manual backup/restore of the whole local database (spec §8). PDFs are not included. */
 export class BackupService {
+  /**
+   * @param db the live database
+   * @param logger where backups and failures are logged
+   */
   constructor(private readonly db: Database, private readonly logger: Logger) {}
 
+  /**
+   * Writes the whole database as ONE self-contained file.
+   * @param destination where to write the backup (an existing file is replaced)
+   */
   async createBackup(destination: string): Promise<void> {
     if (existsSync(destination)) rmSync(destination);
     await this.db.raw.backup(destination);
@@ -23,7 +31,11 @@ export class BackupService {
     this.logger.info('backup created', { file: basename(destination) });   // base name only: the folder may carry a customer's name (#121)
   }
 
-  /** Throws ValidationError if the file is not a usable backup of this application. */
+  /**
+   * Checks that a file is a usable backup of this application (exists, intact, our tables, not from a newer version).
+   * @param file the backup file
+   * @throws ValidationError with a friendly message when it is not usable
+   */
   validateBackup(file: string): void {
     if (!existsSync(file)) throw new ValidationError('Backup file was not found.');
     let probe: BetterSqlite3.Database | null = null;
@@ -50,11 +62,19 @@ export class BackupService {
   }
 
   /**
-   * Restores a backup without ever leaving the live database replaced by something the app cannot open (review of PR #61, #80):
-   * 1. the backup is checked (validateBackup) and PROVEN to open with this app's migrations on a throwaway copy;
-   * 2. a safety copy of the live data is taken;
-   * 3. the backup is copied next to the live file and swapped in with one rename;
-   * 4. if opening it still fails, the safety copy is put back and the error says so.
+   * Restores a backup without ever leaving the live database replaced by something the app cannot open:
+   * 1. the backup is checked and proven to open on a throwaway copy;
+   * 2. a safety copy of the live data is taken and checked;
+   * 3. the backup is swapped in with one rename; if opening it fails the safety copy is put back.
+   * @param file the backup file to restore
+   * @throws ValidationError with a friendly message. What it means for the data depends on how far the restore got:
+   *   - the backup was refused by the checks (not found, damaged, not one of ours, from a newer version, not valid, or it cannot be opened by this version):
+   *     the live data was never touched (some of these messages say "nothing was changed");
+   *   - the safety copy of the current data was bad ("... could not make a safe copy ... so nothing was changed"): it stopped before touching the live data;
+   *   - "The backup could not be restored. Your previous data was put back.": the restored file failed to open, the safety copy was put back and reopened;
+   *   - "The backup could not be restored properly. The app reopened its data, but please check it ...": putting the safety copy back went wrong, so the app
+   *     reopened whatever file is live (it may be the previous data or the restored backup, which is why it asks you to check) and names the safety copy file;
+   *   - "... could not be reopened automatically ...": nothing could be reopened; the message names the safety copy file so nothing is lost.
    */
   async restoreBackup(file: string): Promise<void> {
     this.validateBackup(file);
@@ -79,7 +99,11 @@ export class BackupService {
     this.logger.info('backup restored', { file: basename(file) });
   }
 
-  /** Opens a throwaway copy of the backup with the application's own migrations and reads every required table. Nothing live is touched. */
+  /**
+   * Opens a throwaway copy of a file with the application's own migrations and reads every required table. Nothing live is touched.
+   * @param file the file to prove
+   * @throws ValidationError when this version of the app cannot open it
+   */
   private proveItOpens(file: string): void {
     const scratch = mkdtempSync(join(tmpdir(), 'lq-restore-'));
     try {
@@ -116,7 +140,8 @@ export class BackupService {
    * Whatever goes wrong, one last attempt is made to reopen the live database; if that fails too the error says where the safety copy is.
    * @param safety path of the safety copy
    * @param livePath path of the live database file
-   * @throws ValidationError only when the live database cannot be reopened at all (the message names the safety copy)
+   * @throws ValidationError always when something went wrong here: "... reopened its data, but please check it" when the final reopen worked, or
+   *   "... could not be reopened automatically" when it did not; both name the safety copy file. It returns normally only when the put-back itself worked.
    */
   private putBack(safety: string, livePath: string): void {
     const staged = `${livePath}.putback`;
@@ -134,7 +159,7 @@ export class BackupService {
         this.logger.error('the live database could not be reopened', again);
         throw new ValidationError(`The backup could not be restored and your data could not be reopened automatically. Your previous data is kept in the safety copy ${safety}. Please close the app and contact your developer.`);
       }
-      throw new ValidationError('The backup could not be restored. Your previous data was reopened.');
+      throw new ValidationError(`The backup could not be restored properly. The app reopened its data, but please check it. A copy of your previous data is kept in ${safety}.`);
     }
   }
 }

@@ -45,7 +45,8 @@ describe('C2/C3 the live database is reopened even when putting the safety copy 
     add('B');
     const realOpen = db.open.bind(db); let calls = 0;
     vi.spyOn(db, 'open').mockImplementation(() => { if (++calls <= 2) throw new Error(`simulated failure ${calls}`); realOpen(); });
-    await expect(service.restoreBackup(backup)).rejects.toThrow(/restore/i);
+    // Frenchie's review of #153: this outcome is its own message. It must not claim which data is live; it asks the user to check and names the safety copy.
+    await expect(service.restoreBackup(backup)).rejects.toThrow(/could not be restored properly.*please check it.*before-restore\.bak/i);
     expect(calls).toBe(3);                                              // restored file, put-back copy, final retry
     expect(names(db)).toEqual(['A', 'B']);
     db.close();

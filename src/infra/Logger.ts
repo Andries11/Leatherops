@@ -110,8 +110,15 @@ export class Logger {
     } catch { /* logging must never crash the app */ }
   }
 
+  /**
+   * @param i 0 for app.log, 1 for app.1.log, and so on
+   * @returns the path of that log file
+   */
   private fileAt(i: number): string { return i === 0 ? this.filePath! : this.filePath!.replace(/\.log$/, `.${i}.log`); }
 
+  /**
+   * Rolls the log files over (app.log becomes app.1.log, and so on); the oldest is deleted. Failures are ignored.
+   */
   private rotate(): void {
     try {
       rmSync(this.fileAt(this.maxFiles - 1), { force: true });
@@ -120,6 +127,12 @@ export class Logger {
     } catch { /* a failed roll-over must not stop logging */ }
   }
 
+  /**
+   * Adds one redacted JSON line to the buffer (written at once for warnings and errors).
+   * @param level INFO, WARN or ERROR
+   * @param message short text, redacted before it is written
+   * @param context extra facts, redacted before they are written
+   */
   private write(level: LogLevel, message: string, context?: object): void {
     if (!this.filePath) return;
     try {

@@ -28,6 +28,9 @@ class Application {
   private marker!: RunMarker;
   private readonly previews = new PreviewFolder();   // preview PDFs hold customer data: cleared at start and quit (#149)
 
+  /**
+   * Starts the application: single-instance lock, data folder pin, then the window when Electron is ready.
+   */
   start(): void {
     const dataHome = userDataOverride(app.getPath('appData'), app.commandLine.hasSwitch('user-data-dir'));
     if (dataHome) app.setPath('userData', dataHome);   // keep existing data where it is after the rename (#111)
@@ -37,6 +40,9 @@ class Application {
     app.on('window-all-closed', () => app.quit());
   }
 
+  /**
+   * Wires everything together once Electron is ready: logger, crash marker, database, services, IPC and the window.
+   */
   private boot(): void {
     const data = join(app.getPath('userData'), 'data');
     const dirs: AppDirs = { data, logos: join(data, 'logos'), exports: join(app.getPath('documents'), 'Leather Quoting', 'Exports'), backups: join(app.getPath('documents'), 'Leather Quoting', 'Backups') };
@@ -72,13 +78,19 @@ class Application {
     this.container.updateService?.start();                       // checks once if enabled; never blocks startup and never throws
   }
 
-  /** The real updater only in the installed app. A development run gets an inert stand-in, so it can never reach the network. */
+  /**
+   * Chooses the updater: the real one only in the installed app, an inert stand-in in development so it can never reach the network.
+   * @returns the updater the update service uses
+   */
   private updater(): UpdaterPort {
     if (!app.isPackaged) return { autoDownload: false, autoInstallOnAppQuit: false, allowPrerelease: false, allowDowngrade: false, checkForUpdates: async () => null, on: () => undefined };
     autoUpdater.logger = { info: m => this.logger.info(String(m)), warn: m => this.logger.warn(String(m)), error: m => this.logger.warn(String(m)) };
     return autoUpdater as unknown as UpdaterPort;
   }
 
+  /**
+   * Registers every IPC handler behind the sender check.
+   */
   private registerIpc(): void {
     const win = () => this.win!;
     const guard = new SenderGuard(() => (this.win && !this.win.isDestroyed() ? this.win.webContents.id : null), join(__dirname, '..', 'ui', 'index.html'));
@@ -92,6 +104,9 @@ class Application {
     }).register(ipcMain);
   }
 
+  /**
+   * Creates the main window, logs window problems, and opens the app straight on the Dashboard (no login).
+   */
   private createWindow(): void {
     this.win = new BrowserWindow({
       width: 1200, height: 800, minWidth: 900, minHeight: 600, title: windowTitle(app.getVersion()), show: false,
@@ -110,6 +125,10 @@ class Application {
     void this.win.loadFile(join(__dirname, '..', 'ui', 'index.html')); // opens straight to the Dashboard: no login (spec §2.2)
   }
 
+  /**
+   * Reports a start-up failure in the log and a dialog, then quits.
+   * @param e what went wrong
+   */
   private fatal(e: unknown): void {
     this.logger?.error('startup failed', e);
     dialog.showErrorBox('Quote.ED could not start', startupFailureMessage(e));

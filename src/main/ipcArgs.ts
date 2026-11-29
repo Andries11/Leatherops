@@ -12,7 +12,7 @@ const LIST_MAX = 200;
 
 /**
  * The argument rule of EVERY allowlisted method, reviewed one by one (ticket #120). Position n of the call must satisfy kind n; extra arguments are refused.
- * `text` limits: search text 200 characters, status/amount 40 (see TEXT_LIMITS). A new allowlisted method must be added here
+ * Limits: search text 200 characters (TEXT_MAX), status names and amounts 40 (STATUS_MAX). A new allowlisted method must be added here
  * (tests/ipcArgRules.test.ts fails otherwise). Services still validate their own business rules.
  */
 export const ARG_RULES: Readonly<Record<string, readonly Kind[]>> = {
@@ -76,7 +76,7 @@ export function checkArgs(service: string, method: string, args: readonly unknow
       kind === 'any' ? true :
       kind === 'id' ? typeof v === 'number' && Number.isSafeInteger(v) && v >= 1 :
       kind === 'text' ? text(STATUS_MAX) :
-      kind === 'optText' ? none || text(service.endsWith('Service') && method === 'search' && i === 0 ? TEXT_MAX : STATUS_MAX) :
+      kind === 'optText' ? none || text(method === 'search' && i === 0 ? TEXT_MAX : STATUS_MAX) :
       kind === 'optFlag' ? none || typeof v === 'boolean' :
       kind === 'object' ? isObject :
       kind === 'optObject' ? none || isObject :

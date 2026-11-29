@@ -15,14 +15,27 @@ export const APPLICATION_ID = 0x4C514453;
 export class Database {
   private conn: BetterSqlite3.Database | null = null;
 
+  /**
+   * @param filePath the database file, or ":memory:" for tests
+   * @param logger where migrations are logged
+   * @param migrations the migrations to apply (default: the real ones)
+   */
   constructor(
     private readonly filePath: string,
     private readonly logger: Logger = new Logger(null),
     private readonly migrations: Migration[] = MIGRATIONS,
   ) {}
 
+  /**
+   * @returns the database file path
+   */
   get path(): string { return this.filePath; }
 
+  /**
+   * The live connection; repositories ask for it on every call so a restore can close and reopen it.
+   * @returns the open connection
+   * @throws Error when the database is not open
+   */
   get raw(): BetterSqlite3.Database {
     if (!this.conn) throw new Error('Database is not open');
     return this.conn;
@@ -57,16 +70,29 @@ export class Database {
     if (foreign) { conn.close(); this.conn = null; throw new ForeignDatabaseError(); }
   }
 
+  /**
+   * Closes the connection (a no-op when it is already closed).
+   */
   close(): void {
     this.conn?.close();
     this.conn = null;
   }
 
+  /**
+   * @returns the schema version stored in the file (`user_version`)
+   */
   get schemaVersion(): number { return this.raw.pragma('user_version', { simple: true }) as number; }
 
-  /** Runs `fn` in a transaction; any throw rolls everything back (NFR-07). */
+  /**
+   * Runs `fn` in a transaction; any throw rolls everything back (NFR-07).
+   * @param fn the work to do; its return value is passed on
+   * @returns whatever `fn` returned
+   */
   transaction<T>(fn: () => T): T { return this.raw.transaction(fn)(); }
 
+  /**
+   * Applies the migrations newer than the file's version, each in its own transaction, after taking the pre-migration safety copy.
+   */
   private migrate(): void {
     const current = this.schemaVersion;
     const pending = this.migrations.filter(m => m.version > current);
@@ -81,6 +107,10 @@ export class Database {
     }
   }
 
+  /**
+   * Copies the database file before it is migrated (kept as `<db>.pre-migration-v<N>.bak`).
+   * @param fromVersion the schema version being migrated from
+   */
   private backupBeforeMigration(fromVersion: number): void {
     this.raw.pragma('wal_checkpoint(TRUNCATE)');
     const target = `${this.filePath}.pre-migration-v${fromVersion}.bak`;
