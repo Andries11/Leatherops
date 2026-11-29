@@ -12,3 +12,5 @@ Small bash scripts for steps that are repeated on every ticket. They print short
 | `scripts/dev/check-all.sh` | typecheck, unit tests, `npm audit`, action pins, build, real-app e2e; one line per step, tail of any failure. `--no-e2e` skips the e2e. | `scripts/dev/check-all.sh --no-e2e` |
 
 Tested by `tests/devScripts.test.ts` (static rules). Not covered by CI: the scripts' live GitHub calls and the e2e step on Windows.
+
+**Reading a diagnostics file (#99):** `npm run logs:summary -- <file>` (`scripts/dev/log-summary.mjs`) prints a short report from a file saved with Settings > Diagnostics (or a raw `app.log`): errors grouped with counts and the actions just before them, crash notes, slow calls and the last session's final events. Tested by `tests/logSummary.test.ts`.
