@@ -279,12 +279,12 @@ export default {
       title: 'Backup and restore',
       summary: 'Everything is stored on this computer. A backup keeps a safe copy of all your customers, products, quotes and invoices in one file.',
       marks: [
-        'Create backup: saves everything into one file. The name has the date and time.',
-        'Restore backup: replaces ALL the information on this computer with the backup file. The file is checked first, and a safety copy of what was here is kept.',
+        'Create backup: the app asks "Create a backup?" first. Press "Choose where to save" to go on (or Cancel). Then you choose where the file goes. The name has the date and time.',
+        'Restore backup: the app asks "Replace ALL your current data?" first. Cancel is the safe answer. If you press "Yes, replace my data" you choose the backup file, and Windows asks once more before anything is replaced. The file is checked first, and a safety copy of what was here is kept.',
         'Open data folder: opens the folder where the app keeps its information.',
       ],
       notes: [
-        { kind: 'warning', text: 'Restoring replaces everything that is on this computer now.' },
+        { kind: 'warning', text: 'Restoring replaces everything that is on this computer now. You are asked twice on purpose; if you are not sure, press Cancel.' },
         { kind: 'tip', text: 'Make a backup regularly and keep a copy somewhere else, such as a USB drive or your backup server. PDFs you saved are separate files and are not inside the backup.' },
       ],
     },

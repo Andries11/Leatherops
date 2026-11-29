@@ -280,12 +280,12 @@ export default {
       title: 'Rugsteun en herstel (Backup & restore)',
       summary: 'Alles word op hierdie rekenaar gestoor. \'n Rugsteun hou \'n veilige kopie van al jou kliënte, produkte, kwotasies en fakture in een leêr.',
       marks: [
-        '"Create backup": stoor alles in een leêr. Die naam bevat die datum en tyd.',
-        '"Restore backup": vervang AL die inligting op hierdie rekenaar met die rugsteunleêr. Die leêr word eers nagegaan, en \'n veiligheidskopie van wat hier was, word bewaar.',
+        '"Create backup": die program vra eers "Create a backup?". Druk "Choose where to save" om aan te gaan (of Cancel). Dan kies jy waar die leêr heen gaan. Die naam bevat die datum en tyd.',
+        '"Restore backup": die program vra eers "Replace ALL your current data?". Cancel is die veilige antwoord. As jy "Yes, replace my data" druk, kies jy die rugsteunleêr, en Windows vra nog een keer voordat enigiets vervang word. Die leêr word eers nagegaan, en \'n veiligheidskopie van wat hier was, word bewaar.',
         '"Open data folder": maak die gids oop waar die program sy inligting hou.',
       ],
       notes: [
-        { kind: 'warning', text: 'Herstel vervang alles wat nou op hierdie rekenaar is.' },
+        { kind: 'warning', text: 'Herstel vervang alles wat nou op hierdie rekenaar is. Jy word met opset twee keer gevra; as jy nie seker is nie, druk Cancel.' },
         { kind: 'tip', text: 'Maak gereeld \'n rugsteun en hou \'n kopie êrens anders, soos op \'n USB-stokkie of jou rugsteunbediener. PDF\'s wat jy gestoor het, is aparte leêrs en is nie in die rugsteun nie.' },
       ],
     },
