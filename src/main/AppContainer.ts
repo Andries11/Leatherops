@@ -24,6 +24,7 @@ import type { AppPreferences } from './AppPreferences';
 import { DiagnosticsService } from '../infra/DiagnosticsService';
 import { DiagnosticsRepository } from '../repositories/DiagnosticsRepository';
 import { systemFacts } from '../infra/systemFacts';
+import { SensitiveTerms } from '../infra/SensitiveTerms';
 
 /** Things that come from the running Electron app (version, updater, files next to the database). Passed in so tests can use fakes. */
 export interface PlatformServices {
@@ -64,6 +65,8 @@ export class AppContainer {
       materials: new MaterialRepository(database), quotes: new QuoteRepository(database), invoices: new InvoiceRepository(database),
       sequences: new SequenceRepository(database),
     };
+    // Known customer names are masked wherever they appear in log text (#158); the list is re-read every 30 s.
+    logger.setTermMasker(new SensitiveTerms(() => r.customers.search('', true).flatMap(c => [c.name, c.companyName, c.email, c.phone])).mask);
     const calc = new QuoteCalculator();
     this.settingsService = new SettingsService(r.settings);
     this.customerService = new CustomerService(r.customers, r.quotes, r.invoices);
