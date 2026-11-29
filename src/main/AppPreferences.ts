@@ -19,7 +19,11 @@ export class AppPreferences {
    */
   constructor(private readonly filePath: string, private readonly onProblem: (reason: string) => void = () => undefined) {}
 
-  /** Tells the owner (once) that the file was unusable and defaults are in force. */
+  /**
+   * Tells the owner (once) that the file was unusable and falls back to the defaults.
+   * @param reason a short reason for the log, for example "not valid JSON"
+   * @returns the default preferences
+   */
   private damaged(reason: string): Preferences {
     if (!this.reported) { this.reported = true; try { this.onProblem(reason); } catch { /* reporting must never break reading */ } }
     return { ...DEFAULTS };
@@ -43,6 +47,11 @@ export class AppPreferences {
     } catch { return this.damaged('not valid JSON'); }
   }
 
+  /**
+   * Saves a change to the preferences, atomically (temp file, then rename).
+   * @param patch only the fields to change; the others keep their saved value
+   * @returns the preferences as they are now
+   */
   update(patch: Partial<Preferences>): Preferences {
     const next: Preferences = { ...this.get(), ...patch };
     mkdirSync(dirname(this.filePath), { recursive: true });

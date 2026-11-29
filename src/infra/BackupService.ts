@@ -11,8 +11,16 @@ const REQUIRED_TABLES = ['seller_settings', 'customer', 'product', 'material', '
 
 /** Manual backup/restore of the whole local database (spec §8). PDFs are not included. */
 export class BackupService {
+  /**
+   * @param db the live database
+   * @param logger where backups and failures are logged
+   */
   constructor(private readonly db: Database, private readonly logger: Logger) {}
 
+  /**
+   * Writes the whole database as ONE self-contained file.
+   * @param destination where to write the backup (an existing file is replaced)
+   */
   async createBackup(destination: string): Promise<void> {
     if (existsSync(destination)) rmSync(destination);
     await this.db.raw.backup(destination);
@@ -23,7 +31,11 @@ export class BackupService {
     this.logger.info('backup created', { destination });
   }
 
-  /** Throws ValidationError if the file is not a usable backup of this application. */
+  /**
+   * Checks that a file is a usable backup of this application (exists, intact, our tables, not from a newer version).
+   * @param file the backup file
+   * @throws ValidationError with a friendly message when it is not usable
+   */
   validateBackup(file: string): void {
     if (!existsSync(file)) throw new ValidationError('Backup file was not found.');
     let probe: BetterSqlite3.Database | null = null;
@@ -50,11 +62,12 @@ export class BackupService {
   }
 
   /**
-   * Restores a backup without ever leaving the live database replaced by something the app cannot open (review of PR #61, #80):
-   * 1. the backup is checked (validateBackup) and PROVEN to open with this app's migrations on a throwaway copy;
-   * 2. a safety copy of the live data is taken;
-   * 3. the backup is copied next to the live file and swapped in with one rename;
-   * 4. if opening it still fails, the safety copy is put back and the error says so.
+   * Restores a backup without ever leaving the live database replaced by something the app cannot open:
+   * 1. the backup is checked and proven to open on a throwaway copy;
+   * 2. a safety copy of the live data is taken and checked;
+   * 3. the backup is swapped in with one rename; if opening it fails the safety copy is put back.
+   * @param file the backup file to restore
+   * @throws ValidationError saying what happened, and that the previous data was put back
    */
   async restoreBackup(file: string): Promise<void> {
     this.validateBackup(file);
@@ -79,7 +92,11 @@ export class BackupService {
     this.logger.info('backup restored', { file });
   }
 
-  /** Opens a throwaway copy of the backup with the application's own migrations and reads every required table. Nothing live is touched. */
+  /**
+   * Opens a throwaway copy of a file with the application's own migrations and reads every required table. Nothing live is touched.
+   * @param file the file to prove
+   * @throws ValidationError when this version of the app cannot open it
+   */
   private proveItOpens(file: string): void {
     const scratch = mkdtempSync(join(tmpdir(), 'lq-restore-'));
     try {

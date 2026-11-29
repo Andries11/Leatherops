@@ -21,6 +21,11 @@ export class SenderGuard {
     this.trustedPage = SenderGuard.normalise(resolve(indexHtmlPath));
   }
 
+  /**
+   * Decides whether an IPC message comes from the app's own window and its trusted local main frame.
+   * @param e the message's sender and frame
+   * @returns true only for the expected window, main frame and local app page
+   */
   isTrusted(e: SenderEvent): boolean {
     try {
       const expectedId = this.trustedWebContentsId();
@@ -37,6 +42,11 @@ export class SenderGuard {
     }
   }
 
+  /**
+   * Makes a file path comparable (separators and, on Windows, letter case).
+   * @param path the path to compare
+   * @returns the normalised path
+   */
   private static normalise(path: string): string {
     return process.platform === 'win32' ? path.toLowerCase() : path; // Windows paths are case-insensitive
   }

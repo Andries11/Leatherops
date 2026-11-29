@@ -7,13 +7,14 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 //   DC2  Every parameter is described with `@param name`.
 //   DC3  Every method that returns something declares its return type AND describes it with `@returns`.
 //   DC4  The quote builder is split into small files (at most 250 lines each).
+//   DC5  (#148, Frenchie's review) The same rule holds for every file in src/main and src/infra, the code that carries the safety rules.
 const DIR = 'src/ui/js/views/quote-builder';
 const files = (): string[] => [...(existsSync(DIR) ? readdirSync(DIR).filter(f => f.endsWith('.ts')).map(f => `${DIR}/${f}`) : []), 'src/ui/js/views/QuoteBuilderView.ts'];
 const read = (f: string) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
 
 const CLASS = /^(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+(\w+)/;
 const METHOD = /^ {2}(?:(?:private|public|protected|static|async|readonly|override)\s+)*(?:(?:get|set)\s+)?(constructor|[A-Za-z_]\w*)\s*\(/;
-const NOT_METHODS = new Set(['if', 'for', 'while', 'switch', 'catch', 'function', 'return', 'super']);
+const NOT_METHODS = new Set(['if', 'for', 'while', 'switch', 'catch', 'function', 'return', 'super', 'UNIQUE']);   // UNIQUE( is SQL inside a template string, not a method
 
 /** Reads the text of the parameter list starting at the "(" of `lines[i]` (it may continue on later lines) and what follows it up to the "{". */
 function signature(lines: string[], i: number): { params: string; returns: string | null } {
@@ -23,7 +24,7 @@ function signature(lines: string[], i: number): { params: string; returns: strin
   for (let k = open; k < text.length; k++) { if (text[k] === '(') depth++; else if (text[k] === ')' && --depth === 0) { end = k; break; } }
   const params = text.slice(open + 1, end);
   const after = text.slice(end + 1);
-  const m = /^\s*:\s*([^{]+?)\s*\{/.exec(after);
+  const m = /^\s*:\s*([^{;]+?)\s*[{;]/.exec(after);       // a method body starts with {, an interface member ends with ;
   return { params, returns: m ? m[1] : null };
 }
 function paramNames(params: string): string[] {
@@ -64,6 +65,11 @@ describe('code documentation (#71)', () => {
   it('there are quote-builder files to check', () => { expect(files().length).toBeGreaterThan(4); });
   it('DC1-DC3: every class and method says what it is for, what goes in and what comes out', () => {
     for (const f of files()) expect(docProblems(f), f).toEqual([]);
+  });
+  it('DC5: every class and method in src/main and src/infra is documented', () => {
+    const all = ['src/main', 'src/infra'].flatMap(d => readdirSync(d).filter(f => f.endsWith('.ts')).map(f => `${d}/${f}`));
+    expect(all.length).toBeGreaterThan(15);
+    for (const f of all) expect(docProblems(f), f).toEqual([]);
   });
   it('DC4: every quote-builder file is at most 250 lines', () => {
     for (const f of files()) expect(read(f).split('\n').length, `${f} is too long`).toBeLessThanOrEqual(250);
