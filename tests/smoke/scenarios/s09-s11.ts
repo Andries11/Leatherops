@@ -16,6 +16,7 @@ export const s09: S = { id: 'S09', title: 'Backup and restore: restore returns t
     await c.session.stubSave(backup);
     await nav(win, 'Backup & restore');
     await win.click('button:has-text("Create backup")');
+    await win.click('.modal button:has-text("Choose where to save")');   // #161: the in-app question comes first
     await win.waitForSelector('.toast-ok:has-text("Backup saved")');
     assert.ok(existsSync(backup) && statSync(backup).size > 1000, 'the backup file exists and has content');
   });
@@ -25,6 +26,7 @@ export const s09: S = { id: 'S09', title: 'Backup and restore: restore returns t
     await c.session.stubConfirm(0);
     await nav(win, 'Backup & restore');
     await win.click('button:has-text("Restore backup")');
+    await win.click('.modal button:has-text("Yes, replace my data")');   // #161: the in-app question comes first
     await win.waitForSelector('h1:has-text("Dashboard")');
     await nav(win, 'Customers');
     await win.waitForSelector('td:has-text("Backup Customer")');
@@ -35,6 +37,7 @@ export const s09: S = { id: 'S09', title: 'Backup and restore: restore returns t
     await c.session.stubOpen([junk]);
     await nav(win, 'Backup & restore');
     await win.click('button:has-text("Restore backup")');
+    await win.click('.modal button:has-text("Yes, replace my data")');   // #161: the in-app question comes first
     await win.waitForSelector('.toast-err:has-text("not a valid backup")');
     await nav(win, 'Customers');
     await win.waitForSelector('td:has-text("Backup Customer")');

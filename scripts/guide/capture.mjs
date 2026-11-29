@@ -88,7 +88,7 @@ async function capture(app, win, fig) {
 // Launch 1: restore the demo data, then every figure except the update notice.
 let { app, win } = await launch();
 await app.evaluate(({ dialog }, p) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] }); dialog.showMessageBox = async () => ({ response: 0 }); }, demo);
-await win.click('nav a:has-text("Backup & restore")'); await win.click('button:has-text("Restore backup")'); await win.waitForSelector('h1:has-text("Dashboard")');
+await win.click('nav a:has-text("Backup & restore")'); await win.click('button:has-text("Restore backup")'); await win.click('.modal button:has-text("Yes, replace my data")'); await win.waitForSelector('h1:has-text("Dashboard")');
 await win.waitForSelector('.toast', { state: 'detached', timeout: 10000 }).catch(() => undefined);   // let the "Backup restored" message go away, so it is not in the pictures
 for (const fig of FIGURES.filter(f => f.setup !== 'whatsNew')) await capture(app, win, fig);
 await app.close();
