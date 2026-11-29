@@ -1,6 +1,5 @@
 import { BrowserWindow, dialog, shell } from 'electron';
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import type { PdfResult } from '../services/PdfService';
 import type { SettingsService } from '../services/SettingsService';
@@ -9,12 +8,13 @@ import type { IpcResult } from '../shared/ipc';
 import type { DiagnosticsService } from '../infra/DiagnosticsService';
 import { diagnosticsFileName } from '../infra/DiagnosticsService';
 import { backupFileName } from './backupName';
+import { PreviewFolder } from './PreviewFolder';
 
 export interface AppDirs { data: string; logos: string; exports: string; backups: string }
 
 /** Everything that needs a native dialog or the file system lives here, away from the business services. */
 export class FileActions {
-  constructor(private readonly dirs: AppDirs, private readonly settings: SettingsService, private readonly backup: BackupService, private readonly diagnostics: DiagnosticsService) {}
+  constructor(private readonly dirs: AppDirs, private readonly settings: SettingsService, private readonly backup: BackupService, private readonly diagnostics: DiagnosticsService, private readonly previews: PreviewFolder = new PreviewFolder()) {}
 
   async pickLogo(win: BrowserWindow): Promise<IpcResult<string | null>> {
     const r = await dialog.showOpenDialog(win, { title: 'Choose your logo', properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }] });
@@ -28,9 +28,7 @@ export class FileActions {
   }
 
   async previewPdf(pdf: PdfResult): Promise<IpcResult> {
-    const dir = join(tmpdir(), 'leather-quoting-preview');
-    mkdirSync(dir, { recursive: true });
-    const file = join(dir, pdf.fileName);
+    const file = join(this.previews.path, pdf.fileName);   // cleared at start and quit (#149)
     writeFileSync(file, pdf.data);
     const err = await shell.openPath(file);
     return err ? { ok: false, message: 'The PDF was created but no PDF viewer could open it.' } : { ok: true, value: file };
