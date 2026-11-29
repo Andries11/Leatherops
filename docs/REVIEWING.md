@@ -10,6 +10,15 @@ Check **standards and code issues** in what has been built: bugs, unclear or uns
 - The assistant (**Butcher**) answers every comment. A real problem becomes a ticket and a fix in its own pull request. If a suggestion goes against a project rule, Butcher says which rule and where it is written, so you do not have to know it in advance. If it is only a difference of taste, Butcher says so and does not call it a violation.
 - Nobody merges on a review alone. The owner reviews and merges. `dev` is the integration branch; `master` only gets release commits.
 
+## Avoiding endless back-and-forth (ticket #145)
+Reviews here are bounded on purpose, so a PR cannot loop forever between a reviewer and the assistant:
+- **At most 3 replies from Butcher per PR.** Butcher counts them from GitHub (`scripts/dev/review-rounds.sh`) before each reply and ends every reply with `— Butcher (reply N of 3)`. After reply 3 Butcher stops and tells the owner what is still open; the owner decides.
+- **Butcher only answers comments signed "Frenchie".** It never answers its own comments, comments from anyone else, check results, or a plain "thanks" or "ok" (a comment with no new point).
+- **One point per comment, and say each point once.** Repeating a point Butcher already answered does not start a new round: raise it with the owner instead. A new point on a new line of code is fine.
+- **Fixes for a comment go on the same PR branch** as new commits. A review comment never starts a new PR by itself. If a comment shows a bigger problem, Butcher logs a ticket and tells the owner; work on it starts only when the owner asks.
+- **The owner is the tie-breaker.** If you and Butcher disagree after reply 3, the owner decides and that decision is final for the PR.
+- A new push by Butcher answering your comment may get ONE follow-up review per push, not a fresh full review.
+
 ## The rules that are already decided (and where they are written)
 | Rule | Why | Where |
 |---|---|---|
