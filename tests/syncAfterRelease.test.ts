@@ -4,13 +4,14 @@ import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-// Ticket #95: scripts/dev/sync-after-release.sh. Requirement: after a squash release, dev gets master's version, CHANGELOG and
-// .release-base, keeps ALL of its own code, never conflicts, and ends up with no commits that master lacks in its history ("behind 0").
+// Ticket #95, corrected by #127: scripts/dev/sync-after-release.sh. Requirement: after a squash release, dev gets master's version, CHANGELOG and
+// .release-base, keeps ALL of its own code, and never conflicts. It does NOT put master's commits into dev's history: the repository allows only
+// squash merges, which discard a merge commit, so that claim (and its old test assertion) was wrong.
 const script = resolve('scripts/dev/sync-after-release.sh');
 const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }).trim();
 
 describe('sync-after-release.sh (#95)', () => {
-  it('takes only the release bookkeeping from master, keeps dev code, and records master as merged', () => {
+  it('takes only the release bookkeeping from master and keeps dev code', () => {
     const root = mkdtempSync(join(tmpdir(), 'sync-'));
     const origin = join(root, 'origin.git'), work = join(root, 'work');
     git(root, 'init', '-q', '--bare', '-b', 'master', origin);
@@ -36,7 +37,6 @@ describe('sync-after-release.sh (#95)', () => {
     expect(read('CHANGELOG.md')).toContain('## v0.4.0');                      // master's changelog
     expect(read('.release-base')).toBe('abc\n');                              // master's release marker
     expect(read('code.txt')).toBe('new dev code\n');                          // dev's code untouched
-    expect(git(work, 'rev-list', '--count', 'origin/master', '--not', 'HEAD')).toBe('0'); // master fully contained: "behind 0"
     expect(git(work, 'status', '--porcelain')).toBe('');
   }, 120_000);
 
