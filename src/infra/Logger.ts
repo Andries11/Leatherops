@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
-import { redactText, redactValue } from './LogRedactor';
+import { redactStack, redactText, redactValue } from './LogRedactor';
 
 export type LogLevel = 'INFO' | 'WARN' | 'ERROR';
 
@@ -68,7 +68,7 @@ export class Logger {
    * @param context extra facts (redacted automatically)
    */
   error(message: string, error?: unknown, context?: object): void {
-    const err = error instanceof Error ? { type: error.name, message: error.message, stack: error.stack ? redactText(error.stack, 1500) : undefined } : error;
+    const err = error instanceof Error ? { type: error.name, message: error.message, stack: error.stack ? redactStack(error.stack) : undefined } : error;
     this.write('ERROR', message, { ...context, error: err, breadcrumbs: this.crumbs.slice() });
   }
 

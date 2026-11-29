@@ -8,5 +8,11 @@ Local only. Nothing is ever sent anywhere by the app; the owner saves a file and
 - **Get it to the developer:** Settings > Diagnostics > "Save diagnostics file" writes `LeatherQuoting-diagnostics-YYYY-MM-DD_HH-MM.txt` (system facts, last 100 warnings/errors, full redacted log). It never includes the database.
 - **Adding a new event:** use `logger.event('name')` in the main process or `Tracker.send(...)` in the UI. Names only, never what the user typed. Keep new context keys out of the sensitive list only if they are truly not personal.
 
+## Privacy audit (#121): where log text comes from, and what is still not catchable
+- Sources checked: every `logger.*` call in `src/` (main process, IPC router and registrar, updater, backup, database, diagnostics, window events) and the text sent by the screen.
+- Fixed: backup/restore used to log the full file path (the folder the user picked can be a customer's name): now the base name only. Paths in any message (drive, network share, Unix, home folder) are masked as `[path]` or `~`; stack traces keep file and line but lose the home folder; IBAN-like codes and number runs are masked; keys such as branch, swift, routing and card are hidden; text from the screen is cut to 120 characters.
+- Service error messages (`ValidationError`, `NotFoundError`) are fixed sentences with labels and numbers only, never user text.
+- **Still impossible to catch automatically:** a person's NAME or street typed inside free text. The defence is the rule that no code puts user text into a log message. When adding a log line, use ids, counts and names of things, never what the user typed.
+
 ## Crash marker: known false-positive window (#122)
 `running.marker` is created at start and removed when the app quits normally (`before-quit`). If the process is killed (Task Manager, power cut, crash) the marker stays, and the next start shows "did not close properly": that is the point. **False positive:** a Windows shutdown or log-off can end the app WITHOUT firing the quit event, so the popup may appear after a shutdown that was not a crash. That is harmless (the popup only points to Settings > Diagnostics) and is accepted. Verified with a real second process that is killed (`tests/runMarkerHardKill.test.ts`); a real Windows shutdown has not been tried (untested).
