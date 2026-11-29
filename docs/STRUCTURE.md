@@ -12,6 +12,6 @@ Large files that every change edits are what cause merge conflicts (ticket #71).
 `QuoteBuilderView.ts` only builds the page and runs the buttons. The pieces live in `quote-builder/`, one class per file: `CustomerField` (customer dropdown and the "+ New" dialog), `ItemRows` (the item lines), `UnitDropdowns` (the unit lists and "Add unit..."), `TotalsPanel` (the totals box). Every class and method has a doc comment with its purpose, `@param` for inputs and `@returns` for outputs (`tests/docComments.test.ts`), and no file may pass 250 lines.
 
 ## Still to do under #71 (separate PRs)
-- `tests/releaseFlow.test.ts` and `tests/pdfLayout.test.ts` split by requirement.
+- `tests/releaseWorkflow.test.ts, releaseScriptFiles.test.ts, releasePrepare.test.ts, releaseRollback.test.ts, releaseTags.test.ts (shared helpers in releaseFlowHelpers.ts)` and `tests/pdfLayoutPage.test.ts, pdfLayoutTables.test.ts (shared pdfLayoutFixtures.ts)` split by requirement.
 
 Rule of thumb: if a file is edited by most pull requests, or passes ~250 lines, split it by responsibility.
