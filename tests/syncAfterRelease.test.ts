@@ -30,7 +30,7 @@ describe('sync-after-release.sh (#95)', () => {
     const who = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
     execFileSync('bash', [script, '95'], { cwd: work, encoding: 'utf8', env: { ...process.env, ...who } });
 
-    const read = (f: string) => readFileSync(join(work, f), 'utf8');
+    const read = (f: string) => readFileSync(join(work, f), 'utf8').replace(/\r\n/g, '\n');   // Windows git may check files out with CRLF; the content is what matters
     expect(git(work, 'branch', '--show-current')).toBe('95-sync-master-into-dev');
     expect(JSON.parse(read('package.json')).version).toBe('0.4.0');          // master's version
     expect(read('CHANGELOG.md')).toContain('## v0.4.0');                      // master's changelog
