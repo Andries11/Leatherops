@@ -67,11 +67,14 @@ export class BackupService {
    * 2. a safety copy of the live data is taken and checked;
    * 3. the backup is swapped in with one rename; if opening it fails the safety copy is put back.
    * @param file the backup file to restore
-   * @throws ValidationError with a friendly message, whose wording depends on how far it got:
-   *   - "... not usable" / "... could not be opened by this version": the backup was refused before anything changed ("nothing was changed");
-   *   - "... could not make a safe copy ...": the safety copy was bad, so it stopped before touching the live data ("nothing was changed");
-   *   - "... could not be restored. Your previous data was put back": the restored file failed to open and the safety copy was put back and reopened;
-   *   - "... could not be restored and your data could not be reopened automatically": it names the safety copy file so nothing is lost.
+   * @throws ValidationError with a friendly message. What it means for the data depends on how far the restore got:
+   *   - the backup was refused by the checks (not found, damaged, not one of ours, from a newer version, not valid, or it cannot be opened by this version):
+   *     the live data was never touched (some of these messages say "nothing was changed");
+   *   - the safety copy of the current data was bad ("... could not make a safe copy ... so nothing was changed"): it stopped before touching the live data;
+   *   - "The backup could not be restored. Your previous data was put back.": the restored file failed to open, the safety copy was put back and reopened;
+   *   - "The backup could not be restored properly. The app reopened its data, but please check it ...": putting the safety copy back went wrong, so the app
+   *     reopened whatever file is live (it may be the previous data or the restored backup, which is why it asks you to check) and names the safety copy file;
+   *   - "... could not be reopened automatically ...": nothing could be reopened; the message names the safety copy file so nothing is lost.
    */
   async restoreBackup(file: string): Promise<void> {
     this.validateBackup(file);
@@ -137,7 +140,8 @@ export class BackupService {
    * Whatever goes wrong, one last attempt is made to reopen the live database; if that fails too the error says where the safety copy is.
    * @param safety path of the safety copy
    * @param livePath path of the live database file
-   * @throws ValidationError only when the live database cannot be reopened at all (the message names the safety copy)
+   * @throws ValidationError always when something went wrong here: "... reopened its data, but please check it" when the final reopen worked, or
+   *   "... could not be reopened automatically" when it did not; both name the safety copy file. It returns normally only when the put-back itself worked.
    */
   private putBack(safety: string, livePath: string): void {
     const staged = `${livePath}.putback`;
@@ -155,7 +159,7 @@ export class BackupService {
         this.logger.error('the live database could not be reopened', again);
         throw new ValidationError(`The backup could not be restored and your data could not be reopened automatically. Your previous data is kept in the safety copy ${safety}. Please close the app and contact your developer.`);
       }
-      throw new ValidationError('The backup could not be restored. Your previous data was reopened.');
+      throw new ValidationError(`The backup could not be restored properly. The app reopened its data, but please check it. A copy of your previous data is kept in ${safety}.`);
     }
   }
 }
