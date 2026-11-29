@@ -25,6 +25,7 @@ import { DiagnosticsService } from '../infra/DiagnosticsService';
 import { DiagnosticsRepository } from '../repositories/DiagnosticsRepository';
 import { systemFacts } from '../infra/systemFacts';
 import { SensitiveTerms } from '../infra/SensitiveTerms';
+import { DEFAULT_LIMITS, StorageReport } from '../infra/StorageReport';
 
 /** Things that come from the running Electron app (version, updater, files next to the database). Passed in so tests can use fakes. */
 export interface PlatformServices {
@@ -35,6 +36,8 @@ export interface PlatformServices {
   readChangelog: () => string | null;
   /** true if a database already existed before this start */
   isExistingInstall: boolean;
+  /** the folder where backups are saved by default, so Diagnostics can show how big it has become (#165) */
+  backupsDir?: string;
 }
 
 /**
@@ -85,7 +88,8 @@ export class AppContainer {
     this.dashboardService = new DashboardService(r.quotes, r.invoices);
     this.backupService = new BackupService(database, logger);
     const counts = new DiagnosticsRepository(database);
-    this.diagnosticsService = new DiagnosticsService(logger, () => systemFacts({ version: platform?.appVersion ?? 'dev', isPackaged: platform?.isPackaged ?? false, dbFile: database.path, schemaVersion: database.schemaVersion, tableCounts: () => counts.tableCounts() }));
+    const storage = new StorageReport({ databaseFile: database.path, logsDir: logger.folder ?? '', backupsDir: platform?.backupsDir ?? null }, DEFAULT_LIMITS);
+    this.diagnosticsService = new DiagnosticsService(logger, () => systemFacts({ version: platform?.appVersion ?? 'dev', isPackaged: platform?.isPackaged ?? false, dbFile: database.path, schemaVersion: database.schemaVersion, tableCounts: () => counts.tableCounts() }), Date.now, () => storage.measure());
     if (platform) {
       this.updateService = new UpdateService(platform.updater, platform.preferences, logger, { currentVersion: platform.appVersion, isPackaged: platform.isPackaged });
       this.whatsNewService = new WhatsNewService(platform.preferences, platform.readChangelog, platform.appVersion, platform.isExistingInstall);

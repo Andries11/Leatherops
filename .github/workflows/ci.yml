@@ -67,6 +67,8 @@ jobs:
       - run: npm ci
       - name: Build Windows installer
         run: npm run dist
+      - name: Check the installer is within its size budget (docs/bloat-budgets.json)
+        run: node scripts/check-sizes.mjs --installer release
       - name: Check the auto-update files were built (latest.yml and a blockmap)
         shell: bash
         run: |

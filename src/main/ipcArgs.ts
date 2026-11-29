@@ -30,7 +30,7 @@ export const ARG_RULES: Readonly<Record<string, readonly Kind[]>> = {
   'DashboardService.load': [],
   'UpdateService.status': [], 'UpdateService.checkNow': [], 'UpdateService.setEnabled': ['any'],      // setEnabled validates its own boolean ("Invalid setting.")
   'WhatsNewService.pending': [], 'WhatsNewService.acknowledge': [],
-  'DiagnosticsService.recordEvent': ['any'], 'DiagnosticsService.recent': ['optObject'], 'DiagnosticsService.summary': [], 'DiagnosticsService.clear': [],
+  'DiagnosticsService.recordEvent': ['any'], 'DiagnosticsService.recent': ['optObject'], 'DiagnosticsService.summary': [], 'DiagnosticsService.clear': [], 'DiagnosticsService.storage': [],
 };
 
 /** Record-id positions derived from the rules (kept for the older tests). */

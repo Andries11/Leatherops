@@ -104,6 +104,9 @@ export class Logger {
     this.write('INFO', event, { ...context, kind: 'event' });
   }
 
+  /** @returns the folder the log files live in, or null for a logger that writes nothing */
+  get folder(): string | null { return this.filePath ? dirname(this.filePath) : null; }
+
   /**
    * @returns the last (up to 30) events, oldest first
    */
