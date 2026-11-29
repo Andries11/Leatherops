@@ -6,8 +6,10 @@ import { dirname } from 'node:path';
  * (crash, power cut or forced close). Ticket #97.
  */
 export class RunMarker {
+  private readonly file: string;
+
   /** @param file where the marker file lives */
-  constructor(private readonly file: string) {}
+  constructor(file: string) { this.file = file; }   // plain field, so Node can run this file directly in the hard-kill test (#122)
 
   /**
    * Call once at start.

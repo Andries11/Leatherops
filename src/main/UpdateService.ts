@@ -138,14 +138,14 @@ export class UpdateService {
     this.updater.autoInstallOnAppQuit = true;   // install when the app is next closed: no prompt, no forced restart
     this.updater.allowPrerelease = false;       // stable releases only
     this.updater.allowDowngrade = false;        // never go backwards (also enforced below, in our own code)
-    this.updater.on('checking-for-update', () => { this.base = 'checking'; });
+    this.updater.on('checking-for-update', () => { if (this.listening()) this.base = 'checking'; });
     this.updater.on('update-available', (info?: { version?: unknown }) => {
       if (!this.listening()) return;
       if (!this.acceptable(info?.version, 'update-available')) return;
       if (this.downloaded !== null && compareVersions(info!.version as string, this.downloaded) <= 0) return;   // already have this one or a newer one
       this.downloading = true; this.available = info!.version as string; this.progress = 0;
     });
-    this.updater.on('update-not-available', () => { this.base = 'up-to-date'; this.downloading = false; });
+    this.updater.on('update-not-available', () => { if (!this.listening()) return; this.base = 'up-to-date'; this.downloading = false; });
     this.updater.on('download-progress', (p?: { percent?: number }) => { if (!this.listening()) return; this.downloading = true; this.progress = Math.max(0, Math.min(100, Math.round(Number(p?.percent) || 0))); });
     this.updater.on('update-downloaded', (info?: { version?: unknown }) => {
       if (!this.listening()) return;
@@ -180,6 +180,7 @@ export class UpdateService {
 
   private fail(e: unknown): void {
     this.logger.warn('update check failed', { error: e instanceof Error ? e.message : String(e) });
+    if (!this.listening()) return;               // switched off: a late failure must not change what the screen says (#118)
     this.downloading = false;                    // an interrupted download falls back to any finished one
     this.base = 'offline';
   }
