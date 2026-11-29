@@ -12,6 +12,7 @@ declare global {
       openDataFolder(): Promise<Result>;
       exportDiagnostics(): Promise<Result<string | null>>;
       openLogFolder(): Promise<Result>;
+      openGuide(language: 'en' | 'af'): Promise<Result>;
     };
   }
 }

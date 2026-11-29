@@ -28,7 +28,7 @@ describe('preload bridge (#80)', () => {
   it('G2: exposes exactly these methods and nothing else', () => {
     const body = /exposeInMainWorld\('lq', \{([\s\S]*?)\n\}\);/.exec(preload)?.[1] ?? '';
     const names = [...body.matchAll(/^\s{2}([A-Za-z]+):/gm)].map(m => m[1]).sort();
-    expect(names).toEqual(['call', 'createBackup', 'exportDiagnostics', 'openDataFolder', 'openLogFolder', 'pdf', 'pickLogo', 'restoreBackup']); // #97: diagnostics export + open log folder, both behind the sender guard
+    expect(names).toEqual(['call', 'createBackup', 'exportDiagnostics', 'openDataFolder', 'openGuide', 'openLogFolder', 'pdf', 'pickLogo', 'restoreBackup']); // #97: diagnostics export + open log folder, both behind the sender guard
   });
   it('G3: imports only from "electron"', () => {
     const imports = [...preload.matchAll(/^import .* from '([^']+)'/gm)].map(m => m[1]);

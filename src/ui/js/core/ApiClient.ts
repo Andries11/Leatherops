@@ -33,4 +33,9 @@ export class ApiClient {
   async openDataFolder(): Promise<void> { this.unwrap(await window.lq.openDataFolder()); }
   async exportDiagnostics(): Promise<string | null> { Tracker.send('action', 'exportDiagnostics'); return this.unwrap(await window.lq.exportDiagnostics()); }
   async openLogFolder(): Promise<void> { this.unwrap(await window.lq.openLogFolder()); }
+  /**
+   * Opens one of the two user guides in the system PDF viewer.
+   * @param language 'en' for English or 'af' for Afrikaans
+   */
+  async openGuide(language: 'en' | 'af'): Promise<void> { this.unwrap(await window.lq.openGuide(language)); }
 }

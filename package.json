@@ -25,6 +25,9 @@
   "build": {
     "appId": "com.leatherquoting.app",
     "productName": "Quote.ED",
+    "extraResources": [
+      { "from": "docs/user-guide", "to": "user-guide", "filter": ["*.pdf"] }
+    ],
     "directories": {
       "output": "release"
     },
