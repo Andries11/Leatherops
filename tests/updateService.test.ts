@@ -252,9 +252,12 @@ describe('review 3: a downloaded update stays visible and is never contradicted 
     updater.emit('update-available', { version });
     expect(service.status()).toMatchObject({ state: 'ready', availableVersion: '0.3.0' });
   });
-  it('switching automatic updates off does not cancel a ready update (it still installs on quit)', async () => {
-    const { service } = await ready();
-    expect(service.setEnabled(false)).toMatchObject({ state: 'ready', availableVersion: '0.3.0', enabled: false });
+  // CHANGED by the owner's decision on #81 item 2 ("yes: switching off also discards a pending download"). The old test said the opposite
+  // (it still installs on quit), which contradicted what the screen says ("switched off"). The new behaviour is tested in tests/updateDecisions.test.ts.
+  it('switching automatic updates off discards a ready update, so nothing installs on quit (owner decision, #81)', async () => {
+    const { service, updater } = await ready();
+    expect(service.setEnabled(false)).toMatchObject({ state: 'disabled', availableVersion: null, enabled: false });
+    expect(updater.autoInstallOnAppQuit).toBe(false);
   });
   it('a failed download of a newer version falls back to the older ready one', async () => {
     const { service, updater } = await ready();

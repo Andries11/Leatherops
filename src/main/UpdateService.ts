@@ -45,6 +45,7 @@ export class UpdateService {
   private inFlight: Promise<void> | null = null;
   private started = false;
   private checkedOnce = false;
+  private manualCheck = false;                    // the user pressed "Check now" while automatic updates are off
 
   constructor(
     private readonly updater: UpdaterPort,
@@ -74,7 +75,10 @@ export class UpdateService {
   /** The user pressed "Check now": works even when automatic checking is off. */
   async checkNow(): Promise<UpdateStatus> {
     this.attach();
-    if (this.opts.isPackaged) await this.check();
+    if (this.opts.isPackaged) {
+      if (!this.enabled()) { this.manualCheck = true; this.updater.autoInstallOnAppQuit = true; }   // the user asked, so an update found now may install on quit
+      await this.check();
+    }
     return this.status();
   }
 
@@ -85,13 +89,24 @@ export class UpdateService {
     const was = this.enabled();
     this.prefs.update({ autoUpdate: enabled });
     if (this.opts.isPackaged) {
-      if (!enabled) this.base = 'disabled';
-      else if (!was) { this.base = 'idle'; void this.check(); }
+      if (!enabled) this.discardPending();
+      else if (!was) { this.manualCheck = false; this.updater.autoInstallOnAppQuit = true; this.base = 'idle'; void this.check(); }
     }
     return this.status();
   }
 
   // ---- internals ----
+
+  /** Owner decision (#81): "off" means off. A pending or running download is dropped, nothing installs on quit, later update events are ignored. */
+  private discardPending(): void {
+    this.manualCheck = false;
+    this.updater.autoInstallOnAppQuit = false;
+    this.downloading = false; this.downloaded = null; this.available = null; this.progress = null;
+    this.base = 'disabled';
+  }
+
+  /** Update events are ignored while automatic updates are off, unless the user just pressed "Check now". */
+  private listening(): boolean { return this.enabled() || this.manualCheck; }
 
   private enabled(): boolean { return this.prefs.get().autoUpdate; }
 
@@ -125,13 +140,15 @@ export class UpdateService {
     this.updater.allowDowngrade = false;        // never go backwards (also enforced below, in our own code)
     this.updater.on('checking-for-update', () => { this.base = 'checking'; });
     this.updater.on('update-available', (info?: { version?: unknown }) => {
+      if (!this.listening()) return;
       if (!this.acceptable(info?.version, 'update-available')) return;
       if (this.downloaded !== null && compareVersions(info!.version as string, this.downloaded) <= 0) return;   // already have this one or a newer one
       this.downloading = true; this.available = info!.version as string; this.progress = 0;
     });
     this.updater.on('update-not-available', () => { this.base = 'up-to-date'; this.downloading = false; });
-    this.updater.on('download-progress', (p?: { percent?: number }) => { this.downloading = true; this.progress = Math.max(0, Math.min(100, Math.round(Number(p?.percent) || 0))); });
+    this.updater.on('download-progress', (p?: { percent?: number }) => { if (!this.listening()) return; this.downloading = true; this.progress = Math.max(0, Math.min(100, Math.round(Number(p?.percent) || 0))); });
     this.updater.on('update-downloaded', (info?: { version?: unknown }) => {
+      if (!this.listening()) return;
       if (!this.acceptable(info?.version, 'update-downloaded')) return;
       this.downloading = false; this.downloaded = info!.version as string; this.available = this.downloaded; this.progress = 100;
     });

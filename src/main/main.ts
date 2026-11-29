@@ -51,7 +51,7 @@ class Application {
     db.open();
     this.container = new AppContainer(db, this.logger, undefined, {
       updater: this.updater(),
-      preferences: new AppPreferences(join(data, 'preferences.json')),
+      preferences: new AppPreferences(join(data, 'preferences.json'), reason => this.logger.warn('preferences file could not be read, using defaults (updates stay on)', { reason })),
       appVersion: app.getVersion(),
       isPackaged: app.isPackaged,
       readChangelog: () => { try { return readFileSync(join(app.getAppPath(), 'CHANGELOG.md'), 'utf8'); } catch { return null; } },

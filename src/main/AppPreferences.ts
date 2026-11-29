@@ -7,21 +7,40 @@ const DEFAULTS: Preferences = { autoUpdate: true, lastSeenVersion: null };
 
 /**
  * Small per-machine settings in a JSON file next to the database (NOT in the database, so storing them never needs a schema change).
- * Reading is forgiving: a missing, damaged or wrongly-typed file falls back to the defaults. Writing is atomic (temp file then rename).
+ * Reading is forgiving: a missing, damaged or wrongly-typed file falls back to the defaults (updates stay ON, owner decision #81); a damaged
+ * file is reported ONCE through `onProblem`, a missing one (new install) is not. Writing is atomic (temp file then rename).
  */
 export class AppPreferences {
-  constructor(private readonly filePath: string) {}
+  private reported = false;
 
+  /**
+   * @param filePath where preferences.json lives
+   * @param onProblem called once, with a short reason, when the file exists but cannot be used (so the log can say so)
+   */
+  constructor(private readonly filePath: string, private readonly onProblem: (reason: string) => void = () => undefined) {}
+
+  /** Tells the owner (once) that the file was unusable and defaults are in force. */
+  private damaged(reason: string): Preferences {
+    if (!this.reported) { this.reported = true; try { this.onProblem(reason); } catch { /* reporting must never break reading */ } }
+    return { ...DEFAULTS };
+  }
+
+  /**
+   * @returns the saved preferences, or the defaults when the file is missing or damaged
+   */
   get(): Preferences {
+    let text: string;
+    try { text = readFileSync(this.filePath, 'utf8'); } catch { return { ...DEFAULTS }; }   // missing file = new install
     try {
-      const raw: unknown = JSON.parse(readFileSync(this.filePath, 'utf8'));
-      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { ...DEFAULTS };
+      const raw: unknown = JSON.parse(text);
+      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return this.damaged('not an object');
       const r = raw as Record<string, unknown>;
+      if ((r.autoUpdate !== undefined && typeof r.autoUpdate !== 'boolean') || (r.lastSeenVersion !== undefined && r.lastSeenVersion !== null && typeof r.lastSeenVersion !== 'string')) this.damaged('wrong value types');
       return {
         autoUpdate: typeof r.autoUpdate === 'boolean' ? r.autoUpdate : DEFAULTS.autoUpdate,
         lastSeenVersion: typeof r.lastSeenVersion === 'string' && /^\d+\.\d+\.\d+$/.test(r.lastSeenVersion) ? r.lastSeenVersion : null,
       };
-    } catch { return { ...DEFAULTS }; }
+    } catch { return this.damaged('not valid JSON'); }
   }
 
   update(patch: Partial<Preferences>): Preferences {
