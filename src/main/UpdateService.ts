@@ -146,7 +146,7 @@ export class UpdateService {
       this.downloading = true; this.available = info!.version as string; this.progress = 0;
     });
     this.updater.on('update-not-available', () => { this.base = 'up-to-date'; this.downloading = false; });
-    this.updater.on('download-progress', (p?: { percent?: number }) => { if (!this.listening()) return; this.downloading = true; this.progress = Math.max(0, Math.min(100, Math.round(Number(p?.percent) || 0))); });
+    this.updater.on('download-progress', (p?: { percent?: number }) => { if (!this.listening() || !this.downloading) return; this.progress = Math.max(0, Math.min(100, Math.round(Number(p?.percent) || 0))); });
     this.updater.on('update-downloaded', (info?: { version?: unknown }) => {
       if (!this.listening()) return;
       if (!this.acceptable(info?.version, 'update-downloaded')) return;
