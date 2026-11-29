@@ -259,6 +259,22 @@ export default {
         { kind: 'note', text: 'New versions download quietly and are installed the next time you close the app. Wait a few seconds before opening it again.' },
       ],
     },
+    diagnostics: {
+      title: 'If something goes wrong: send the diagnostics file',
+      summary: 'The app keeps a small activity and error log on this computer. It holds no customer details and the app never sends it anywhere. If something goes wrong and you cannot explain it, save one file and send it to your developer.',
+      marks: [
+        'Summary: how many log files there are, their size, and how many errors were recorded.',
+        'Save diagnostics file: saves ONE small file. Choose where to put it, then send that file to your developer (for example on WhatsApp or email).',
+        'Open log folder: shows the log files in Windows Explorer. You do not need this unless your developer asks.',
+        'Clear log: deletes the log after you confirm. Your quotes and customers are not touched.',
+        'Show: pick All, Warnings or Errors to see fewer lines.',
+        'The list of recent events, newest first. It shows screens you opened and what the app did, never what you typed.',
+      ],
+      notes: [
+        { kind: 'note', text: 'The file has no customer names, phone numbers, addresses or banking details, and it does not contain your database.' },
+        { kind: 'warning', text: 'If the app told you it did not close properly last time, save the diagnostics file here and send it.' },
+      ],
+    },
     backup: {
       title: 'Backup and restore',
       summary: 'Everything is stored on this computer. A backup keeps a safe copy of all your customers, products, quotes and invoices in one file.',
