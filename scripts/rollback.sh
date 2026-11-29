@@ -42,7 +42,7 @@ if [[ -n "$(git diff --name-only --diff-filter=U)" ]]; then
 fi
 
 npm version "$NEW" --no-git-tag-version --allow-same-version >/dev/null
-{ head -n 2 CHANGELOG.md; printf "## v$NEW - $(date +%Y-%m-%d)\n\n- Reverted v$BAD (introduced an issue)\n\n"; tail -n +3 CHANGELOG.md; } > CHANGELOG.tmp && mv CHANGELOG.tmp CHANGELOG.md
+{ head -n 2 CHANGELOG.md; printf '## v%s - %s\n\n- Reverted v%s (introduced an issue)\n\n' "$NEW" "$(date +%Y-%m-%d)" "$BAD"; tail -n +3 CHANGELOG.md; } > CHANGELOG.tmp && mv CHANGELOG.tmp CHANGELOG.md
 git add -A
 git commit -q -m "Release v$NEW" -m "Revert v$BAD (introduced an issue)."
 git push -q -u "$REMOTE" "$BRANCH"
