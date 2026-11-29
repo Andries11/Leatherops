@@ -52,11 +52,11 @@ git checkout -q "$MASTER" -- CHANGELOG.md 2>/dev/null || true   # keep master's 
 [[ "${SKIP_CHECKS:-0}" == "1" ]] || { npm ci --silent && npm run --silent typecheck && npm test --silent; }
 
 npm version "$VERSION" --no-git-tag-version --allow-same-version >/dev/null
-ENTRY="## v$VERSION - $(date +%Y-%m-%d)\n\n$CHANGES\n"
+# Commit subjects are DATA: they are passed as printf ARGUMENTS, never inside the format string (a "%" or backslash in a subject would corrupt them, #147).
 if [[ -f CHANGELOG.md ]]; then
-  { head -n 2 CHANGELOG.md; printf "$ENTRY\n"; tail -n +3 CHANGELOG.md; } > CHANGELOG.tmp && mv CHANGELOG.tmp CHANGELOG.md
+  { head -n 2 CHANGELOG.md; printf '## v%s - %s\n\n%s\n\n' "$VERSION" "$(date +%Y-%m-%d)" "$CHANGES"; tail -n +3 CHANGELOG.md; } > CHANGELOG.tmp && mv CHANGELOG.tmp CHANGELOG.md
 else
-  printf "# Changelog\n\n$ENTRY\n" > CHANGELOG.md
+  { printf '# Changelog\n\n'; printf '## v%s - %s\n\n%s\n\n' "$VERSION" "$(date +%Y-%m-%d)" "$CHANGES"; } > CHANGELOG.md
 fi
 git rev-parse "$DEV" > .release-base
 bash scripts/check-release.sh
