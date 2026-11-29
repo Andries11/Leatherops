@@ -63,13 +63,16 @@ Closing the PR closes the issue, so the closed-issue list is a readable history 
    - (the drafted commit lines stay here)
    ```
 
+   **Always include this line** (owner decision on #87): "After an update, wait a few seconds before opening the app again."
+
    The app's "Updated to version X" window shows ONLY the "What's new for you" lines when they exist. Without that section it shows the drafted lines cleaned up
    (ticket numbers and `fix:`/`feat:` removed, `docs:`/`chore:`/`test:`/`ci:`/`build:`/`refactor:`/`dev:`/`style:` lines hidden), but hand-written notes are always clearer.
 3. That is all. The **Release** workflow tags the commit `v0.3.0`, builds the Windows installer and publishes the GitHub Release. It pushes only a tag.
 
 Why a branch from `master` and not `dev` → `master`: after a squash merge, `dev` and `master` have different histories, and a `dev` → `master` PR would
 start to conflict. A branch that starts from `master` never can, and it needs no "sync" commit pushed back to `dev`, which the protection rules would block.
-One thing to know: `dev`'s own `package.json` version and `CHANGELOG.md` are not updated by a release (only `master`'s are), so `dev` builds show an older version number.
+One thing to know: `dev`'s own `package.json` version and `CHANGELOG.md` are not updated by a release (only `master`'s are), so `dev` builds show an older version number. After each release, run `scripts/dev/sync-after-release.sh <ticket#>` and open its PR into `dev` (the owner merges) to bring `dev`'s version, changelog and release marker level.
+**A `dev` -> `master` pull request can never be conflict-free here:** only squash merges are allowed, so master's squashed commits never become `dev` ancestors (#127). Do not try to fix such a PR by merging master into dev. To REVIEW all of dev against master without releasing, use a review branch: cut from `master`, `git read-tree -u --reset origin/dev`, one commit, open it as a DRAFT pull request into master titled "REVIEW ONLY, do not merge" (its `release-gate` check is expected to fail). Releases always use `scripts/prepare-release.sh`.
 
 ## Finding which version broke something
 
@@ -96,6 +99,8 @@ It reverts that one commit on a new branch `rollback/v0.4.0-in-v0.4.1` cut from 
 open it into `master` and **Squash and merge**, and the Release workflow tags `v0.4.1` and builds the installer.
 `dev` is not changed, so it still contains the bad change: fix it there with its own ticket and PR.
 If later versions changed the same code, a clean revert may be impossible: the workflow stops and pushes nothing. Then fix it forward on `dev` and release again.
+
+**Why the rollback script takes four files from `master` instead of reverting them (#125).** `CHANGELOG.md`, `package.json`, `package-lock.json` and `.release-base` change in EVERY release, so reverting the bad version's copy of them would always conflict and, worse, would set the version and changelog BACK to older values. The script therefore keeps `master`'s current copy of those four files (so later versions' changelog entries and the latest version number stay) and only reverts real source files; it then bumps the version to the new number and adds one changelog line ("Reverted vX"). This is safe because these four files hold bookkeeping only, never behaviour. The one thing it does not undo is the bad version's own changelog entry: that entry stays as history on purpose. If a revert touches any other file in conflict, the script stops and pushes nothing. `.release-base` keeps pointing at the last released `dev` commit, so the next normal release still lists only what is new. Pinned by `tests/releaseRollback.test.ts` (F6) and `tests/rollbackBookkeepingDocs.test.ts`.
 
 History and tags are never deleted, so you can always go back to any version.
 

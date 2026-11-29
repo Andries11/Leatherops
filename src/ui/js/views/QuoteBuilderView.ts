@@ -1,50 +1,60 @@
 import { View, AppContext } from '../core/View.js';
 import { unsavedQuotes } from '../core/UnsavedQuotes.js';
-import { h, clear, debounce, money, todayIso, trashIcon } from '../core/dom.js';
-import { FormBuilder } from '../core/FormBuilder.js';
+import { h, debounce, todayIso } from '../core/dom.js';
 import { Modal } from '../core/Modal.js';
-import { CUSTOMER_FIELDS } from './CustomersView.js';
+import { CustomerField } from './quote-builder/CustomerField.js';
+import { ItemRows } from './quote-builder/ItemRows.js';
+import { TotalsPanel } from './quote-builder/TotalsPanel.js';
+import { UnitDropdowns } from './quote-builder/UnitDropdowns.js';
 import type { QuoteInputDto } from '../core/Services.js';
-import type { Customer, Product, Quote, Settings } from '../types.js';
-
-const DEFAULT_UNITS = ['each', 'pair', 'set', 'm', 'hour', 'day'];
-const ADD_UNIT = '__add_unit__';
-
-interface Row { el: HTMLElement; name: HTMLInputElement; desc: HTMLInputElement; qty: HTMLInputElement; unit: HTMLSelectElement; price: HTMLInputElement; total: HTMLElement }
+import type { Product, Quote, Settings } from '../types.js';
 
 /**
- * Dynamic quote form. All state lives in the DOM and this object, so adding a customer in a dialog
- * or a failed save never loses what was typed. Totals always come from QuoteService.calculate.
+ * The screen where a quote is made or a draft is edited. It builds the page, puts the pieces together (customer, item lines, units, totals),
+ * collects everything into one quote for saving, and runs the buttons: Save draft, Preview PDF, Download PDF and Issue quote.
+ * All state lives in the page and the pieces, so adding a customer in a dialog or a failed save never loses what was typed.
+ * Totals always come from the quote service; an unsaved quote is remembered while the user visits other screens.
  */
 export class QuoteBuilderView extends View {
   readonly title: string;
   private quoteId: number | null;
   private settings!: Settings;
   private products: Product[] = [];
-  private customers: Customer[] = [];
-  private addedUnits: string[] = [];
-  private rows: Row[] = [];
-  private customerSel!: HTMLSelectElement;
+  private customerField!: CustomerField;
+  private itemRows!: ItemRows;
+  private readonly totals = new TotalsPanel();
   private readonly f: Record<string, HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement> = {};
-  private itemsHost!: HTMLElement;
-  private totalsHost!: HTMLElement;
   private readonly recalc = debounce(() => void this.updateTotals(), 250);
+  private readonly units = new UnitDropdowns(() => this.products.map(p => p.unitLabel), () => this.recalc(), m => this.ctx.notify.error(m));
 
+  /**
+   * @param ctx the application services, notifier and router
+   * @param quoteId the id of the draft to edit, or null to make a new quote
+   */
   constructor(ctx: AppContext, quoteId: number | null = null) {
     super(ctx);
     this.quoteId = quoteId;
     this.title = quoteId ? 'Edit quote' : 'New quote';
   }
 
+  /**
+   * Loads what the form needs (settings, products, customers and the draft being edited) and builds the page.
+   * An issued quote cannot be edited: the user is told and sent to the quote instead.
+   * @param root the element to build the page in
+   */
   async render(root: HTMLElement): Promise<void> {
     const [settings, products, customers, existing] = await Promise.all([
       this.s.settings.load(), this.s.products.search(''), this.s.customers.search('', true), this.quoteId ? this.s.quotes.get(this.quoteId) : Promise.resolve(null),
     ]);
     this.settings = settings; this.products = products;
+    if (existing && existing.status !== 'DRAFT') { this.ctx.notify.error('Only draft quotes can be edited.'); this.ctx.router.go(`/quotes/${existing.id}`); return; }
     // New quotes offer active customers only. A draft also keeps ITS customer even if that customer was deactivated since (#52),
     // otherwise the select would show blank and saving would silently wipe the customer from the quote.
-    this.customers = customers.filter(c => c.active || c.id === existing?.customerId);
-    if (existing && existing.status !== 'DRAFT') { this.ctx.notify.error('Only draft quotes can be edited.'); this.ctx.router.go(`/quotes/${existing.id}`); return; }
+    this.customerField = new CustomerField(customers.filter(c => c.active || c.id === existing?.customerId), data => this.attempt(() => this.s.customers.create(data)), m => this.ctx.notify.success(m));
+    this.customerField.fill(existing?.customerId ?? null);
+    this.itemRows = new ItemRows(() => this.products, this.units, {
+      typed: () => this.recalc(), changed: () => { this.remember(); void this.updateTotals(); }, productPicked: p => this.applyProductionDefaults(p),
+    });
 
     const date = todayIso();
     const q = existing;
@@ -53,15 +63,11 @@ export class QuoteBuilderView extends View {
       return h('div', { class: `field${wide ? ' field-wide' : ''}` }, h('label', { for: el.id }, label), el);
     };
     const input = (type: string, value: string, extra: Record<string, string> = {}) => h('input', { type, value, ...extra, oninput: this.recalc });
-    this.customerSel = h('select', { id: 'qb-customer', 'aria-label': 'Customer' });
-    this.fillCustomers(q?.customerId ?? null);
-    this.itemsHost = h('div', { class: 'items' });
-    this.totalsHost = h('div', { class: 'totals-host' });
 
     root.append(
       h('header', { class: 'page-head' }, h('h1', {}, this.title), q ? h('span', { class: 'muted' }, q.quoteNumber) : null),
       h('section', { class: 'panel' }, h('div', { class: 'form-grid' },
-        h('div', { class: 'field' }, h('label', { for: 'qb-customer' }, 'Customer *'), h('div', { class: 'inline' }, this.customerSel, h('button', { class: 'btn btn-small', type: 'button', onclick: () => this.newCustomer() }, '+ New'))),
+        h('div', { class: 'field' }, h('label', { for: 'qb-customer' }, 'Customer *'), h('div', { class: 'inline' }, this.customerField.element, h('button', { class: 'btn btn-small', type: 'button', onclick: () => this.customerField.openNewDialog() }, '+ New'))),
         field('subject', 'Subject', input('text', q?.subject ?? '', { placeholder: 'e.g. Saddle bags for the spring range' })),
         field('quoteDate', 'Quote date', input('date', q?.quoteDate ?? date)),
         field('expiryDate', 'Valid until (optional)', input('date', q ? (q.expiryDate ?? '') : this.defaultExpiry(date))),
@@ -70,13 +76,13 @@ export class QuoteBuilderView extends View {
       h('section', { class: 'panel' }, h('h2', {}, 'Items'),
         h('datalist', { id: 'product-list' }, ...this.products.map(p => h('option', { value: p.name }))),
         h('div', { class: 'item-head' }, h('span', {}, 'Item'), h('span', {}, 'Description'), h('span', {}, 'Qty'), h('span', {}, 'Unit'), h('span', {}, 'Price per unit'), h('span', { class: 'num' }, 'Amount'), h('span', {})),
-        this.itemsHost, h('button', { class: 'btn btn-small', type: 'button', onclick: () => this.addRow() }, '+ Add item')),
+        this.itemRows.host, h('button', { class: 'btn btn-small', type: 'button', onclick: () => this.itemRows.add() }, '+ Add item')),
       h('section', { class: 'panel' }, h('div', { class: 'form-grid' },
-        field('discountType', 'Discount', this.select([['NONE', 'No discount'], ['FIXED', 'Fixed amount'], ['PERCENT', 'Percentage']], q?.discountType ?? 'NONE')),
+        field('discountType', 'Discount', this.selectField([['NONE', 'No discount'], ['FIXED', 'Fixed amount'], ['PERCENT', 'Percentage']], q?.discountType ?? 'NONE')),
         field('discountValue', 'Discount value', input('number', q && q.discountType !== 'NONE' ? q.discountValue : '0', { step: '0.01', min: '0' })),
         field('notes', 'Notes', h('textarea', { rows: 3, oninput: this.recalc }, q ? q.notes : settings.defaultNotes), true),
         field('terms', 'Terms & conditions', h('textarea', { rows: 4, oninput: this.recalc }, q ? q.terms : settings.defaultTerms), true)),
-        this.totalsHost),
+        this.totals.host),
       h('div', { class: 'actions sticky' },
         h('button', { class: 'btn', onclick: () => void this.save() }, 'Save draft'),
         h('button', { class: 'btn', onclick: () => void this.pdf('preview') }, 'Preview PDF'),
@@ -84,8 +90,8 @@ export class QuoteBuilderView extends View {
         h('button', { class: 'btn btn-primary', onclick: () => void this.issue() }, 'Issue quote')),
     );
     this.f.discountType.addEventListener('change', this.recalc);
-    if (q && q.items.length) for (const it of q.items) this.addRow(it);
-    else this.addRow();
+    if (q && q.items.length) for (const it of q.items) this.itemRows.add(it);
+    else this.itemRows.add();
     const kept = unsavedQuotes.get(this.key);
     if (kept) { this.restore(kept); this.ctx.notify.success('Your unsaved quote was restored.'); }
     // Remember every edit, so leaving this screen does not lose the quote (#46).
@@ -94,158 +100,88 @@ export class QuoteBuilderView extends View {
     void this.updateTotals();
   }
 
-  // ---- keeping an unsaved quote while the user visits other screens (#46) ----
-
+  /**
+   * The name under which this quote is remembered while unsaved.
+   * @returns "new" for a new quote, or "edit:" followed by the draft's id
+   */
   private get key(): string { return this.quoteId ? `edit:${this.quoteId}` : 'new'; }
+
+  /** Remembers the quote as it is now, so it can be restored if the user visits another screen and comes back (#46). */
   private remember(): void { unsavedQuotes.set(this.key, this.collect()); }
 
+  /**
+   * Puts a remembered quote back into the form.
+   * @param d the quote as it was remembered
+   */
   private restore(d: QuoteInputDto): void {
     const set = (k: string, v: string) => { this.f[k].value = v; };
     set('subject', d.subject ?? ''); set('quoteDate', d.quoteDate); set('expiryDate', d.expiryDate ?? '');
     set('productionValue', d.productionValue ?? ''); set('productionUnit', d.productionUnit ?? '');
     set('discountType', d.discountType); set('discountValue', d.discountValue ?? '0'); set('notes', d.notes ?? ''); set('terms', d.terms ?? '');
-    this.customerSel.value = d.customerId != null && this.customers.some(c => c.id === d.customerId) ? String(d.customerId) : '';
-    this.itemsHost.replaceChildren(); this.rows = [];
-    for (const it of d.items.length ? d.items : [null]) {
-      this.addRow(it ? { productId: it.productId, productNameSnapshot: it.name, descriptionSnapshot: it.description, unitLabelSnapshot: it.unitLabel, quantity: it.quantity, unitPrice: it.unitPrice } as never : undefined);
-    }
+    this.customerField.select(d.customerId);
+    this.itemRows.replaceAll(d.items.map(i => ({ productNameSnapshot: i.name, descriptionSnapshot: i.description, unitLabelSnapshot: i.unitLabel, quantity: i.quantity, unitPrice: i.unitPrice })));
   }
 
-  // ---- UI pieces ----
+  /**
+   * When a saved product is picked and the quote has no production time yet, uses the product's own production time and unit.
+   * @param p the product that was picked
+   */
+  private applyProductionDefaults(p: Product): void {
+    if (!this.f.productionValue.value && p.defaultProductionValue) { this.f.productionValue.value = p.defaultProductionValue; this.f.productionUnit.value = p.defaultProductionUnit; }
+  }
 
-  private select(options: [string, string][], value: string): HTMLSelectElement {
+  /**
+   * Builds a drop-down box from a list of choices.
+   * @param options the choices as [value, label] pairs
+   * @param value the value to show as chosen
+   * @returns the select element
+   */
+  private selectField(options: [string, string][], value: string): HTMLSelectElement {
     return h('select', {}, ...options.map(([v, l]) => h('option', { value: v, selected: v === value }, l)));
   }
 
-  private fillCustomers(selected: number | null): void {
-    clear(this.customerSel);
-    this.customerSel.append(h('option', { value: '' }, 'Select a customer…'), ...this.customers.map(c => h('option', { value: String(c.id), selected: c.id === selected }, (c.companyName ? `${c.name} — ${c.companyName}` : c.name) + (c.active ? '' : ' (inactive)'))));
-  }
-
+  /**
+   * Works out the default "valid until" date from the settings.
+   * @param from the quote date, as YYYY-MM-DD
+   * @returns the date the quote is valid until as YYYY-MM-DD, or an empty text when the settings say quotes never expire
+   */
   private defaultExpiry(from: string): string {
     if (!this.settings.defaultExpiryDays) return '';
     const d = new Date(from + 'T00:00:00'); d.setDate(d.getDate() + this.settings.defaultExpiryDays);
     return todayIsoOf(d);
   }
 
-  private newCustomer(): void {
-    const form = new FormBuilder(CUSTOMER_FIELDS);
-    Modal.open('New customer', form.element, [
-      { label: 'Cancel', onClick: () => undefined },
-      { label: 'Save customer', primary: true, onClick: async () => {
-        const c = await this.attempt(() => this.s.customers.create(form.read()));
-        if (!c) return false;
-        this.customers = [...this.customers, c].sort((a, b) => a.name.localeCompare(b.name));
-        this.fillCustomers(c.id); // the quote being built is untouched
-        this.ctx.notify.success('Customer added.');
-      } },
-    ], true);
-  }
-
-  private addRow(item?: Quote['items'][number]): void {
-    const cell = (el: HTMLElement) => el;
-    const name = h('input', { type: 'text', list: 'product-list', placeholder: 'Type to search products…', 'aria-label': 'Item', value: item?.productNameSnapshot ?? '', oninput: () => this.onNameChange(row) });
-    const desc = h('input', { type: 'text', 'aria-label': 'Description', value: item?.descriptionSnapshot ?? '', oninput: this.recalc });
-    const qty = h('input', { type: 'number', step: 'any', min: '0', 'aria-label': 'Quantity', value: item?.quantity ?? '1', oninput: this.recalc });
-    const unit = this.unitSelect(item?.unitLabelSnapshot ?? 'each');
-    const price = h('input', { type: 'number', step: '0.01', min: '0', 'aria-label': 'Unit price', value: item?.unitPrice ?? '', oninput: this.recalc });
-    const total = h('span', { class: 'num line-total' }, '');
-    // A white button with a red dustbin. It is hidden (see syncRemoveButtons) while there is only one item, because the last item cannot be removed.
-    const remove = h('button', { class: 'btn btn-small btn-remove', type: 'button', 'aria-label': 'Remove item', title: 'Remove this item', onclick: () => { if (this.rows.length > 1) { row.el.remove(); this.rows = this.rows.filter(r => r !== row); this.syncRemoveButtons(); this.remember(); void this.updateTotals(); } } }, trashIcon());
-    const row: Row = { el: h('div', { class: 'item-row' }, cell(name), cell(desc), cell(qty), cell(unit), cell(price), total, remove), name, desc, qty, unit, price, total };
-    this.rows.push(row);
-    this.itemsHost.append(row.el);
-    this.syncRemoveButtons();
-  }
-
-  // ---- units: a dropdown of known units, with "Add unit…" always last ----
-
-  /** The units on offer: the usual ones, every unit used by a product, and every unit used on this quote or one added here. */
-  private knownUnits(): string[] {
-    const all = [...DEFAULT_UNITS, ...this.products.map(p => p.unitLabel), ...this.addedUnits].map(u => u.trim()).filter(Boolean);
-    return [...new Set(all)];
-  }
-
-  private unitSelect(selected: string): HTMLSelectElement {
-    const sel = h('select', { 'aria-label': 'Unit', onchange: () => this.onUnitChange(sel) });
-    this.fillUnits(sel, selected);
-    return sel;
-  }
-
-  private fillUnits(sel: HTMLSelectElement, selected: string): void {
-    const units = this.knownUnits();
-    if (selected && !units.includes(selected)) units.push(selected); // a stored unit that is no longer on any list is still shown
-    clear(sel);
-    sel.append(...units.map(u => h('option', { value: u, selected: u === selected }, u)), h('option', { value: ADD_UNIT }, 'Add unit…'));
-    sel.dataset.last = selected;
-  }
-
-  private setUnit(sel: HTMLSelectElement, unit: string): void {
-    if (unit && ![...sel.options].some(o => o.value === unit)) { this.addedUnits.push(unit); this.fillUnits(sel, unit); }
-    sel.value = unit || 'each';
-    sel.dataset.last = sel.value;
-  }
-
-  private onUnitChange(sel: HTMLSelectElement): void {
-    if (sel.value !== ADD_UNIT) { sel.dataset.last = sel.value; this.recalc(); return; }
-    const previous = sel.dataset.last ?? 'each';
-    const name = h('input', { type: 'text', name: 'unit', placeholder: 'e.g. bolt, m, hour', maxlength: '20', 'aria-label': 'New unit' });
-    Modal.open('Add unit', h('div', { class: 'field' }, h('label', {}, 'Unit name'), name), [
-      { label: 'Cancel', onClick: () => { sel.value = previous; } },
-      { label: 'Add unit', primary: true, onClick: async () => {
-        const u = name.value.trim();
-        if (!u) { this.ctx.notify.error('Enter a unit name.'); return false; }
-        this.addedUnits.push(u);
-        for (const r of this.rows) this.fillUnits(r.unit, r.unit === sel ? u : r.unit.dataset.last ?? 'each'); // every line offers it
-        this.recalc();
-      } },
-    ]);
-  }
-
-  /** With one item there is nothing to remove, so the dustbin is hidden (kept in the layout so the columns do not shift). */
-  private syncRemoveButtons(): void { this.itemsHost.classList.toggle('single', this.rows.length <= 1); }
-
-  /** Picking a saved product fills its CURRENT defaults; the user may then override any field for this quote only. */
-  private onNameChange(row: Row): void {
-    const p = this.products.find(x => x.name.toLowerCase() === row.name.value.trim().toLowerCase());
-    if (p) {
-      row.desc.value = p.description; this.setUnit(row.unit, p.unitLabel); row.price.value = p.defaultUnitPrice;
-      if (!this.f.productionValue.value && p.defaultProductionValue) { this.f.productionValue.value = p.defaultProductionValue; this.f.productionUnit.value = p.defaultProductionUnit; }
-    }
-    this.recalc();
-  }
-
-  // ---- data ----
-
+  /**
+   * Reads everything on the form into one quote, as the service expects it.
+   * @returns the quote: customer, dates, subject, production time, discount, notes, terms and the item lines
+   */
   private collect(): QuoteInputDto {
     const v = (k: string) => this.f[k].value;
     return {
-      customerId: this.customerSel.value ? Number(this.customerSel.value) : null, quoteDate: v('quoteDate'), expiryDate: v('expiryDate') || null, subject: v('subject'),
+      customerId: this.customerField.value, quoteDate: v('quoteDate'), expiryDate: v('expiryDate') || null, subject: v('subject'),
       productionValue: v('productionValue'), productionUnit: v('productionUnit'), discountType: v('discountType'), discountValue: v('discountValue') || '0', notes: v('notes'), terms: v('terms'),
-      items: this.rows.map(r => ({
-        productId: this.products.find(p => p.name.toLowerCase() === r.name.value.trim().toLowerCase())?.id ?? null,
-        name: r.name.value, description: r.desc.value, unitLabel: r.unit.value, quantity: r.qty.value, unitPrice: r.price.value,
-      })),
+      items: this.itemRows.toInput(),
     };
   }
 
+  /** Asks the quote service for the totals of the lines typed so far and shows them (or a hint if they cannot be worked out). */
   private async updateTotals(): Promise<void> {
     const dto = this.collect();
-    clear(this.totalsHost);
+    this.totals.clear();
     try {
       const t = await this.s.quotes.calculate({ items: dto.items.filter(i => i.name.trim() && i.unitPrice !== ''), discountType: dto.discountType, discountValue: dto.discountValue });
       const cur = this.settings.currencyCode;
-      let n = 0;
-      this.rows.forEach(r => { r.total.textContent = (r.name.value.trim() && r.price.value !== '') ? money(t.lineTotals[n++], cur) : ''; });
-      this.totalsHost.append(h('dl', { class: 'totals' },
-        h('dt', {}, 'Sub total'), h('dd', {}, money(t.subtotal, cur)),
-        ...(Number(t.discountAmount) > 0 ? [h('dt', {}, 'Discount'), h('dd', {}, `(-) ${money(t.discountAmount, cur)}`)] : []),
-        h('dt', { class: 'strong' }, 'Total'), h('dd', { class: 'strong' }, money(t.finalTotal, cur))));
+      this.itemRows.showLineTotals(t.lineTotals, cur);
+      this.totals.show(t, cur);
     } catch (e) {
-      this.totalsHost.append(h('p', { class: 'hint-error' }, e instanceof Error ? e.message : 'Check the values entered.'));
+      this.totals.showError(e instanceof Error ? e.message : 'Check the values entered.');
     }
   }
 
+  /**
+   * Saves the quote as a draft (creating it the first time, updating it after that). Nothing has to be filled in to do this.
+   * @returns the saved quote, or nothing if saving failed (the user was told why)
+   */
   private async save(): Promise<Quote | undefined> {
     const dto = this.collect();
     const saved = await this.attempt(() => this.quoteId ? this.s.quotes.update(this.quoteId, dto) : this.s.quotes.create(dto));
@@ -258,6 +194,10 @@ export class QuoteBuilderView extends View {
     return saved;
   }
 
+  /**
+   * Saves the draft, then opens the quote as a PDF or saves it as a PDF file. The service refuses a quote without a customer.
+   * @param action "preview" to look at it, "save" to write a PDF file
+   */
   private async pdf(action: 'preview' | 'save'): Promise<void> {
     const saved = await this.save();
     if (!saved) return;
@@ -265,12 +205,13 @@ export class QuoteBuilderView extends View {
     if (out && action === 'save') this.ctx.notify.success(`PDF saved to ${out}`);
   }
 
+  /** Saves the draft, checks the customer and production time are filled in, asks the user to confirm, then issues (locks) the quote. */
   private async issue(): Promise<void> {
     const saved = await this.save();
     if (!saved) return;
     // Same rule the service enforces (#51), checked first so the user sees what is missing before any confirm window.
     const missing = [
-      this.customerSel.value ? null : 'Customer',
+      this.customerField.value === null ? 'Customer' : null,
       this.f.productionValue.value.trim() ? null : 'Expected production time', this.f.productionUnit.value.trim() ? null : 'Production unit',
     ].filter(Boolean);
     if (missing.length) { this.ctx.notify.error(`Fill in before issuing the quote: ${missing.join(', ')}.`); return; }
@@ -280,4 +221,9 @@ export class QuoteBuilderView extends View {
   }
 }
 
+/**
+ * Formats a date as YYYY-MM-DD in local time.
+ * @param d the date to format
+ * @returns the date as text, for example "2026-11-28"
+ */
 function todayIsoOf(d: Date): string { const p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }

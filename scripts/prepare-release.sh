@@ -43,6 +43,7 @@ CHANGES="$("${LOG[@]}" | grep -v -E '^- (Release v|chore: (prepare release|sync)
 ORIG="$(git rev-parse --abbrev-ref HEAD)"; [[ "$ORIG" != "HEAD" ]] || ORIG="$(git rev-parse HEAD)"
 cleanup() { git reset -q --hard 2>/dev/null || true; git clean -fdq 2>/dev/null || true; git checkout -q "$ORIG" 2>/dev/null || true; git branch -D "$BRANCH" >/dev/null 2>&1 || true; }
 trap 'cleanup' ERR
+trap 'cleanup; exit 130' INT TERM HUP   # Ctrl-C and friends clean up too (#76)
 
 git checkout -q -b "$BRANCH" "$MASTER"
 git read-tree -u --reset "$DEV"                      # contents = dev's, whatever the two histories look like
@@ -51,11 +52,11 @@ git checkout -q "$MASTER" -- CHANGELOG.md 2>/dev/null || true   # keep master's 
 [[ "${SKIP_CHECKS:-0}" == "1" ]] || { npm ci --silent && npm run --silent typecheck && npm test --silent; }
 
 npm version "$VERSION" --no-git-tag-version --allow-same-version >/dev/null
-ENTRY="## v$VERSION - $(date +%Y-%m-%d)\n\n$CHANGES\n"
+# Commit subjects are DATA: they are passed as printf ARGUMENTS, never inside the format string (a "%" or backslash in a subject would corrupt them, #147).
 if [[ -f CHANGELOG.md ]]; then
-  { head -n 2 CHANGELOG.md; printf "$ENTRY\n"; tail -n +3 CHANGELOG.md; } > CHANGELOG.tmp && mv CHANGELOG.tmp CHANGELOG.md
+  { head -n 2 CHANGELOG.md; printf '## v%s - %s\n\n%s\n\n' "$VERSION" "$(date +%Y-%m-%d)" "$CHANGES"; tail -n +3 CHANGELOG.md; } > CHANGELOG.tmp && mv CHANGELOG.tmp CHANGELOG.md
 else
-  printf "# Changelog\n\n$ENTRY\n" > CHANGELOG.md
+  { printf '# Changelog\n\n'; printf '## v%s - %s\n\n%s\n\n' "$VERSION" "$(date +%Y-%m-%d)" "$CHANGES"; } > CHANGELOG.md
 fi
 git rev-parse "$DEV" > .release-base
 bash scripts/check-release.sh
@@ -63,7 +64,7 @@ bash scripts/check-release.sh
 git add -A
 git commit -q -m "Release v$VERSION" -m "$CHANGES"
 git push -q -u "$REMOTE" "$BRANCH"
-trap - ERR
+trap - ERR INT TERM HUP
 git checkout -q "$ORIG"
 
 echo

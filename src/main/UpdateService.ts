@@ -9,7 +9,17 @@ export interface UpdaterPort {
   autoInstallOnAppQuit: boolean;
   allowPrerelease: boolean;
   allowDowngrade: boolean;
+  /**
+   * Asks the update source whether a newer version exists.
+   * @returns whatever the updater returns (not used)
+   */
   checkForUpdates(): Promise<unknown>;
+  /**
+   * Listens to an updater event.
+   * @param event the event name, for example "update-downloaded"
+   * @param listener called with the event's data
+   * @returns the updater, for chaining
+   */
   on(event: string, listener: (...args: any[]) => void): unknown;
 }
 
@@ -45,7 +55,14 @@ export class UpdateService {
   private inFlight: Promise<void> | null = null;
   private started = false;
   private checkedOnce = false;
+  private manualCheck = false;                    // the user pressed "Check now" while automatic updates are off
 
+  /**
+   * @param updater the updater (real, or a fake in tests)
+   * @param prefs where the on/off switch is kept
+   * @param logger where failures are logged
+   * @param opts the running version and whether this is the installed app
+   */
   constructor(
     private readonly updater: UpdaterPort,
     private readonly prefs: AppPreferences,
@@ -61,6 +78,10 @@ export class UpdateService {
     if (this.opts.isPackaged && this.enabled() && !this.checkedOnce) void this.check();
   }
 
+  /**
+   * What the Settings screen shows.
+   * @returns the current state, versions, progress and a friendly message
+   */
   status(): UpdateStatus {
     const state = this.state();
     return {
@@ -71,37 +92,70 @@ export class UpdateService {
     };
   }
 
-  /** The user pressed "Check now": works even when automatic checking is off. */
+  /**
+   * The user pressed "Check now": works even when automatic checking is off, and an update found then may install on quit.
+   * @returns the status after the check
+   */
   async checkNow(): Promise<UpdateStatus> {
     this.attach();
-    if (this.opts.isPackaged) await this.check();
+    if (this.opts.isPackaged) {
+      if (!this.enabled()) { this.manualCheck = true; this.updater.autoInstallOnAppQuit = true; }   // the user asked, so an update found now may install on quit
+      await this.check();
+    }
     return this.status();
   }
 
-  /** Called from the renderer, so the value is untrusted. Turning it ON (from off) checks now; setting what it already is does nothing. */
+  /**
+   * Turns automatic updates on or off. Called from the screen, so the value is untrusted. Turning it OFF drops any pending download and ignores later updater events; turning it ON (from off) checks now.
+   * @param enabled must be true or false
+   * @returns the new status
+   * @throws ValidationError("Invalid setting.") for anything but a boolean
+   */
   setEnabled(enabled: unknown): UpdateStatus {
     if (typeof enabled !== 'boolean') throw new ValidationError('Invalid setting.');
     this.attach();
     const was = this.enabled();
     this.prefs.update({ autoUpdate: enabled });
     if (this.opts.isPackaged) {
-      if (!enabled) this.base = 'disabled';
-      else if (!was) { this.base = 'idle'; void this.check(); }
+      if (!enabled) this.discardPending();
+      else if (!was) { this.manualCheck = false; this.updater.autoInstallOnAppQuit = true; this.base = 'idle'; void this.check(); }
     }
     return this.status();
   }
 
   // ---- internals ----
 
+  /** Owner decision (#81): "off" means off. A pending or running download is dropped, nothing installs on quit, later update events are ignored. */
+  private discardPending(): void {
+    this.manualCheck = false;
+    this.updater.autoInstallOnAppQuit = false;
+    this.downloading = false; this.downloaded = null; this.available = null; this.progress = null;
+    this.base = 'disabled';
+  }
+
+  /**
+   * Whether updater events are acted on: while updates are on, or the user just pressed "Check now".
+   * @returns true when events count
+   */
+  private listening(): boolean { return this.enabled() || this.manualCheck; }
+
+  /**
+   * @returns true when automatic updates are switched on
+   */
   private enabled(): boolean { return this.prefs.get().autoUpdate; }
 
+  /**
+   * @returns the state at start: unavailable in development, otherwise idle or disabled
+   */
   private initialState(): UpdateState {
     if (!this.opts.isPackaged) return 'unavailable';
     return this.enabled() ? 'idle' : 'disabled';
   }
 
-  /** What the user sees. A download in progress or a finished one takes precedence over the result of the latest check, so a later
-   *  "no update" or "offline" can never hide or contradict an update that is on its way. */
+  /**
+   * What the user sees. A download in progress or a finished one takes precedence over the latest check, so a later "no update" or "offline" cannot hide an update that is on its way.
+   * @returns the state to show
+   */
   private state(): UpdateState {
     if (!this.opts.isPackaged) return 'unavailable';
     if (this.downloading) return 'downloading';
@@ -109,13 +163,21 @@ export class UpdateService {
     return this.base;
   }
 
-  /** Only a real, strictly newer major.minor.patch is ever accepted: never a downgrade, a repeat, or something unparseable. */
+  /**
+   * Accepts only a real, strictly newer major.minor.patch: never a downgrade, a repeat or something unparseable.
+   * @param version the version the updater reported
+   * @param event the event name, for the log
+   * @returns true when the version may be used
+   */
   private acceptable(version: unknown, event: string): version is string {
     const ok = typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version) && compareVersions(version, this.opts.currentVersion) > 0;
     if (!ok) this.logger.warn('ignored an update that is not newer than the running version', { event, version: typeof version === 'string' ? version : typeof version, current: this.opts.currentVersion });
     return ok;
   }
 
+  /**
+   * Configures the updater and listens to its events (once).
+   */
   private attach(): void {
     if (this.started) return;
     this.started = true;
@@ -123,15 +185,17 @@ export class UpdateService {
     this.updater.autoInstallOnAppQuit = true;   // install when the app is next closed: no prompt, no forced restart
     this.updater.allowPrerelease = false;       // stable releases only
     this.updater.allowDowngrade = false;        // never go backwards (also enforced below, in our own code)
-    this.updater.on('checking-for-update', () => { this.base = 'checking'; });
+    this.updater.on('checking-for-update', () => { if (this.listening()) this.base = 'checking'; });
     this.updater.on('update-available', (info?: { version?: unknown }) => {
+      if (!this.listening()) return;
       if (!this.acceptable(info?.version, 'update-available')) return;
       if (this.downloaded !== null && compareVersions(info!.version as string, this.downloaded) <= 0) return;   // already have this one or a newer one
       this.downloading = true; this.available = info!.version as string; this.progress = 0;
     });
-    this.updater.on('update-not-available', () => { this.base = 'up-to-date'; this.downloading = false; });
-    this.updater.on('download-progress', (p?: { percent?: number }) => { this.downloading = true; this.progress = Math.max(0, Math.min(100, Math.round(Number(p?.percent) || 0))); });
+    this.updater.on('update-not-available', () => { if (!this.listening()) return; this.base = 'up-to-date'; this.downloading = false; });
+    this.updater.on('download-progress', (p?: { percent?: number }) => { if (!this.listening() || !this.downloading) return; this.progress = Math.max(0, Math.min(100, Math.round(Number(p?.percent) || 0))); });
     this.updater.on('update-downloaded', (info?: { version?: unknown }) => {
+      if (!this.listening()) return;
       if (!this.acceptable(info?.version, 'update-downloaded')) return;
       this.downloading = false; this.downloaded = info!.version as string; this.available = this.downloaded; this.progress = 100;
     });
@@ -161,12 +225,21 @@ export class UpdateService {
     return this.inFlight;
   }
 
+  /**
+   * Logs a failed check and, unless updates are switched off, shows the friendly "offline" state.
+   * @param e what went wrong
+   */
   private fail(e: unknown): void {
     this.logger.warn('update check failed', { error: e instanceof Error ? e.message : String(e) });
+    if (!this.listening()) return;               // switched off: a late failure must not change what the screen says (#118)
     this.downloading = false;                    // an interrupted download falls back to any finished one
     this.base = 'offline';
   }
 
+  /**
+   * @param state the state to describe
+   * @returns the friendly text for the Settings screen (never technical details)
+   */
   private message(state: UpdateState): string {
     const v = this.opts.currentVersion;
     switch (state) {

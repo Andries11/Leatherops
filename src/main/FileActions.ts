@@ -1,19 +1,35 @@
 import { BrowserWindow, dialog, shell } from 'electron';
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import type { PdfResult } from '../services/PdfService';
 import type { SettingsService } from '../services/SettingsService';
 import type { BackupService } from '../infra/BackupService';
 import type { IpcResult } from '../shared/ipc';
+import type { DiagnosticsService } from '../infra/DiagnosticsService';
+import { diagnosticsFileName } from '../infra/DiagnosticsService';
 import { backupFileName } from './backupName';
+import { PreviewFolder } from './PreviewFolder';
+import { GuideFiles, type GuideLanguage } from './GuideFiles';
 
 export interface AppDirs { data: string; logos: string; exports: string; backups: string }
 
 /** Everything that needs a native dialog or the file system lives here, away from the business services. */
 export class FileActions {
-  constructor(private readonly dirs: AppDirs, private readonly settings: SettingsService, private readonly backup: BackupService) {}
+  /**
+   * @param dirs the folders the app uses (data, logos, exports, backups)
+   * @param settings the settings service (to check a chosen logo)
+   * @param backup the backup service
+   * @param diagnostics the diagnostics service (builds the support file)
+   * @param previews the temporary preview folder (cleared at start and quit)
+   * @param guides where the two user-guide PDFs are
+   */
+  constructor(private readonly dirs: AppDirs, private readonly settings: SettingsService, private readonly backup: BackupService, private readonly diagnostics: DiagnosticsService, private readonly previews: PreviewFolder = new PreviewFolder(), private readonly guides: GuideFiles = new GuideFiles('')) {}
 
+  /**
+   * Lets the user pick a logo and keeps our own copy of it.
+   * @param win the window the dialog belongs to
+   * @returns the stored logo path, or null if the user cancelled
+   */
   async pickLogo(win: BrowserWindow): Promise<IpcResult<string | null>> {
     const r = await dialog.showOpenDialog(win, { title: 'Choose your logo', properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }] });
     if (r.canceled || !r.filePaths[0]) return { ok: true, value: null };
@@ -25,15 +41,24 @@ export class FileActions {
     return { ok: true, value: stored };
   }
 
+  /**
+   * Writes a PDF to the preview folder and opens it in the system PDF viewer.
+   * @param pdf the rendered quote or invoice
+   * @returns the file path, or a friendly error if no viewer could open it
+   */
   async previewPdf(pdf: PdfResult): Promise<IpcResult> {
-    const dir = join(tmpdir(), 'leather-quoting-preview');
-    mkdirSync(dir, { recursive: true });
-    const file = join(dir, pdf.fileName);
+    const file = join(this.previews.path, pdf.fileName);   // cleared at start and quit (#149)
     writeFileSync(file, pdf.data);
     const err = await shell.openPath(file);
     return err ? { ok: false, message: 'The PDF was created but no PDF viewer could open it.' } : { ok: true, value: file };
   }
 
+  /**
+   * Asks where to save a PDF and writes it there.
+   * @param win the window the dialog belongs to
+   * @param pdf the rendered quote or invoice
+   * @returns the saved path, or null if the user cancelled
+   */
   async savePdf(win: BrowserWindow, pdf: PdfResult): Promise<IpcResult<string | null>> {
     mkdirSync(this.dirs.exports, { recursive: true });
     const r = await dialog.showSaveDialog(win, { title: 'Save PDF', defaultPath: join(this.dirs.exports, pdf.fileName), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
@@ -42,6 +67,11 @@ export class FileActions {
     return { ok: true, value: r.filePath };
   }
 
+  /**
+   * Asks where to save a backup and writes the single-file backup there.
+   * @param win the window the dialog belongs to
+   * @returns the saved path, or null if the user cancelled
+   */
   async createBackup(win: BrowserWindow): Promise<IpcResult<string | null>> {
     mkdirSync(this.dirs.backups, { recursive: true });
     const r = await dialog.showSaveDialog(win, { title: 'Save backup', defaultPath: join(this.dirs.backups, backupFileName(new Date())), filters: [{ name: 'Backup', extensions: ['sqlite'] }] });
@@ -50,6 +80,11 @@ export class FileActions {
     return { ok: true, value: r.filePath };
   }
 
+  /**
+   * Asks which backup to restore, checks it, asks for confirmation, then restores it safely.
+   * @param win the window the dialog belongs to
+   * @returns true if the data was replaced, false if the user cancelled
+   */
   async restoreBackup(win: BrowserWindow): Promise<IpcResult<boolean>> {
     const r = await dialog.showOpenDialog(win, { title: 'Choose a backup to restore', properties: ['openFile'], defaultPath: this.dirs.backups, filters: [{ name: 'Backup', extensions: ['sqlite'] }] });
     if (r.canceled || !r.filePaths[0]) return { ok: true, value: false };
@@ -63,8 +98,44 @@ export class FileActions {
     return { ok: true, value: true };
   }
 
+  /**
+   * Opens the data folder in the file explorer.
+   * @returns the folder path
+   */
   async openDataFolder(): Promise<IpcResult> {
     await shell.openPath(this.dirs.data);
     return { ok: true, value: this.dirs.data };
+  }
+
+  /**
+   * Saves the diagnostics bundle (logs and system facts, no customer data, no database) where the user chooses.
+   * @param win the window the save dialog belongs to
+   * @returns the saved file's path, or null if the user cancelled
+   */
+  async exportDiagnostics(win: BrowserWindow): Promise<IpcResult<string | null>> {
+    mkdirSync(this.dirs.exports, { recursive: true });
+    const r = await dialog.showSaveDialog(win, { title: 'Save diagnostics file', defaultPath: join(this.dirs.exports, diagnosticsFileName(new Date())), filters: [{ name: 'Text', extensions: ['txt'] }] });
+    if (r.canceled || !r.filePath) return { ok: true, value: null };
+    writeFileSync(r.filePath, this.diagnostics.buildBundle(), 'utf8');
+    return { ok: true, value: r.filePath };
+  }
+
+  /** @returns the log folder's path after opening it in the file explorer */
+  async openLogFolder(): Promise<IpcResult> {
+    const dir = join(this.dirs.data, 'logs');
+    await shell.openPath(dir);
+    return { ok: true, value: dir };
+  }
+
+  /**
+   * Opens one of the two user guides in the system PDF viewer (ticket #171).
+   * @param language the validated language, "en" or "af"
+   * @returns the file path, or a friendly error when the file is missing or no PDF viewer could open it
+   */
+  async openGuide(language: GuideLanguage): Promise<IpcResult> {
+    const file = this.guides.pathFor(language);
+    if (!existsSync(file)) return { ok: false, message: 'The guide file was not found. Please ask your developer to reinstall the app.' };
+    const err = await shell.openPath(file);
+    return err ? { ok: false, message: 'The guide could not be opened because no PDF viewer is available on this computer.' } : { ok: true, value: file };
   }
 }

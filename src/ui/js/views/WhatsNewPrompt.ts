@@ -17,7 +17,7 @@ export class WhatsNewPrompt {
     let acknowledged = false;
     const acknowledge = async () => { if (acknowledged) return; acknowledged = true; try { await this.ctx.services.whatsNew.acknowledge(); } catch { /* shown again next time */ } };
 
-    const body = h('div', { class: 'whatsnew' },
+    const body = h('div', { class: 'whatsnew', tabindex: '0', role: 'region', 'aria-label': 'What changed in this update' },
       h('p', {}, info.fromVersion ? `The app was updated from version ${info.fromVersion}. Here is what changed:` : 'The app was updated. Here is what is new in this version:'),
       ...(info.entries.length === 0
         ? [h('p', { class: 'muted' }, 'No change notes were included with this update.')]

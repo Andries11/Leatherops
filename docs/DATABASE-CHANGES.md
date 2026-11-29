@@ -11,3 +11,6 @@ Several app versions can meet the same data: updates, rollbacks, restored old ba
 7. **Call out database changes in the changelog**, so a rollback decision is informed.
 
 **PR checklist for any change to `src/infra/migrations.ts`:** new migration appended (not edited); its checksum added to the fixture; a data-preservation test using the harness; no drop/rename (or owner approval recorded); changelog line.
+
+## Identity mark (`application_id`, tickets #81 and #126)
+The database file carries SQLite's `application_id` 0x4C514453 ("LQDS"), set in the file header, so it is not a schema change and needs no migration. It is an **unconditional marker**: a non-zero id that is not ours is always refused ("not a Leather Quoting database"), and the file is left untouched. Files from before the mark have id 0 and our `seller_settings` table: they are accepted and stamped on first open. The check runs before the newer-version check, so a foreign file is not reported as "newer". Pinned by `tests/databaseIdentity.test.ts` and `tests/databaseIdentityLegacy.test.ts`.

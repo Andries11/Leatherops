@@ -30,7 +30,7 @@ a { color: var(--brown); }
 .actions.sticky { position: sticky; bottom: -70px; background: linear-gradient(transparent, var(--cream) 30%); padding: 18px 0 8px; }
 
 .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; margin-bottom: 16px; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-bottom: 18px; }
 .card { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
 .card-n { font-size: 32px; font-weight: 700; color: var(--brown); }
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
@@ -84,6 +84,8 @@ input, select, textarea { font: inherit; padding: 8px 10px; border: 1px solid #c
 .toast-ok { background: var(--green); } .toast-err { background: var(--red); }
 
 .updates .logo-row { align-items: center; }
+.whatsnew { max-height: 50vh; overflow-y: auto; padding-right: 8px; }   /* long updates scroll inside the window; title and Got it stay in view (#141) */
+.whatsnew:focus-visible { outline: 2px solid var(--accent, #7a4a1d); outline-offset: 2px; }
 .whatsnew h3 { margin: 14px 0 4px; font-size: 14px; }
 .whatsnew ul { margin: 0 0 6px; padding-left: 20px; }
 .whatsnew li { margin: 3px 0; }
@@ -92,3 +94,7 @@ input, select, textarea { font: inherit; padding: 8px 10px; border: 1px solid #c
 .btn-remove { background: #fff; color: #b3261e; border-color: #d9b8b4; padding: 5px 8px; line-height: 0; }
 .btn-remove:hover { background: #fdf1f0; border-color: #b3261e; }
 .items.single .btn-remove { visibility: hidden; }
+
+/* Diagnostics (#97) */
+.diagnostics .table-wrap { max-height: 260px; overflow: auto; }
+.diagnostics .log-error td { color: var(--danger, #b3261e); }

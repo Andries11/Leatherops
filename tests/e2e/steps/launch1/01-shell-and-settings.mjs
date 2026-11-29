@@ -25,7 +25,7 @@ export default async function (t) {
   await step('the window title bar shows the app name AND version (#59)', async () => {
     const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
     const title = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle());
-    assert.ok(title.endsWith(`Leather Quoting System v${version}`), `the title bar should end with the name and version, but is "${title}"`);
+    assert.ok(title.endsWith(`Quote.ED v${version}`), `the title bar should end with the name and version, but is "${title}"`);
   });
 
   await step('a FRESH install shows no "what\'s new" window', async () => {

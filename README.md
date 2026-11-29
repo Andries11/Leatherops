@@ -1,4 +1,4 @@
-# Leather Quoting System
+# Quote.ED
 
 Standalone Windows desktop app for a leather business: customers, products and materials, VAT-free quotes with
 discounts and production time, quote-to-invoice conversion, professional A4 PDFs, and local backup/restore.
@@ -65,7 +65,7 @@ The renderer is sandboxed (`contextIsolation`, no Node access); it can only call
 `master` = released snapshot, one tagged commit per version. `dev` = daily work. See [docs/BRANCHING.md](docs/BRANCHING.md).
 
 ## Where is my data?
-`%APPDATA%\Leather Quoting System\data\` (database `leather-quoting.sqlite`, `logs\app.log`, `logos\`).
+`%APPDATA%\Leather Quoting System\data\` (the folder keeps its old name on purpose, so existing data does not move; see `src/main/appIdentity.ts`) (database `leather-quoting.sqlite`, `logs\app.log`, `logos\`).
 Default PDF/backup folders: `Documents\Leather Quoting\Exports` and `\Backups`. Use *Backup & restore* in the app.
 
 See [docs/DECISIONS.md](docs/DECISIONS.md) for design decisions, spec interpretations and known gaps.

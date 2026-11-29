@@ -14,7 +14,9 @@ export class DashboardView extends View {
       h('div', { class: 'cards' },
         this.card('Draft quotes', count(data?.quoteCounts ?? {}, 'DRAFT')),
         this.card('Awaiting customer', count(data?.quoteCounts ?? {}, 'ISSUED')),
-        this.card('Accepted / in production', count(data?.quoteCounts ?? {}, 'ACCEPTED', 'IN_PRODUCTION', 'COMPLETED')),
+        // Separate tiles (#88): a quote can be accepted but not started, and that has to be visible. Completed quotes are in neither.
+        this.card('Accepted (not started)', count(data?.quoteCounts ?? {}, 'ACCEPTED')),
+        this.card('In production', count(data?.quoteCounts ?? {}, 'IN_PRODUCTION')),
         this.card('Unpaid invoices', count(data?.invoiceCounts ?? {}, 'ISSUED', 'PARTIALLY_PAID', 'OVERDUE'))),
       h('div', { class: 'two-col' },
         this.recent('Recent quotes', (data?.recentQuotes ?? []).map((q: Quote) => this.row(`/quotes/${q.id}`, q.quoteNumber, q.customerSnapshot?.name ?? '—', q.status, q.finalTotal, q.currencyCode))),

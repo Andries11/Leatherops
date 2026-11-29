@@ -1,7 +1,7 @@
 // Smoke-test runner. Drives the real app with Playwright and writes logs meant to be read by a person or by Claude.
 //
 //   npm run smoke                                   the built app from this checkout (run `npm run build` first; on Linux use xvfb-run -a)
-//   npm run smoke -- --exe "C:\path\to\Leather Quoting System.exe"            an installed app
+//   npm run smoke -- --exe "C:\path\to\Quote.ED.exe"            an installed app
 //   npm run smoke -- --exe <new.exe> --upgrade-from <old.exe>                 also run the upgrade scenario (old version's data, new version)
 //   options: --out <dir>  --only S01,S05  --data <dir>  --keep  --help
 //

@@ -2,6 +2,7 @@ import { View } from '../core/View.js';
 import { h } from '../core/dom.js';
 import { FieldDef, FormBuilder } from '../core/FormBuilder.js';
 import { UpdatesPanel } from './UpdatesPanel.js';
+import { DiagnosticsPanel } from './DiagnosticsPanel.js';
 import type { Settings } from '../types.js';
 
 const FIELDS: FieldDef[] = [
@@ -35,6 +36,7 @@ export class SettingsView extends View {
         if (p) { logoPath = p; logoLabel.textContent = p; }
       } }, 'Choose logo…'), h('button', { class: 'btn btn-small', type: 'button', onclick: () => { logoPath = ''; logoLabel.textContent = 'No logo chosen'; } }, 'Remove'), logoLabel),
       new UpdatesPanel(this.ctx).render(),
+      new DiagnosticsPanel(this.ctx).render(),
       h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'button', onclick: async () => {
         const saved = await this.attempt(() => this.s.settings.update({ ...form.read<Record<string, string>>(), defaultExpiryDays: Number(form.read<Record<string, string>>().defaultExpiryDays), logoPath } as unknown as Settings));
         if (saved) this.ctx.notify.success('Settings saved.');

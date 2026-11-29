@@ -16,11 +16,19 @@ export interface SenderEvent {
 export class SenderGuard {
   private readonly trustedPage: string;
 
-  /** @param trustedWebContentsId returns the app window's webContents id, or null if there is no live window */
+  /**
+   * @param trustedWebContentsId returns the app window's webContents id, or null if there is no live window
+   * @param indexHtmlPath the app's own page: the only page whose frame is trusted
+   */
   constructor(private readonly trustedWebContentsId: () => number | null, indexHtmlPath: string) {
     this.trustedPage = SenderGuard.normalise(resolve(indexHtmlPath));
   }
 
+  /**
+   * Decides whether an IPC message comes from the app's own window and its trusted local main frame.
+   * @param e the message's sender and frame
+   * @returns true only for the expected window, main frame and local app page
+   */
   isTrusted(e: SenderEvent): boolean {
     try {
       const expectedId = this.trustedWebContentsId();
@@ -37,6 +45,11 @@ export class SenderGuard {
     }
   }
 
+  /**
+   * Makes a file path comparable: on Windows it lowercases the path (Windows paths ignore letter case); elsewhere the path is returned unchanged.
+   * @param path the path to compare
+   * @returns the normalised path
+   */
   private static normalise(path: string): string {
     return process.platform === 'win32' ? path.toLowerCase() : path; // Windows paths are case-insensitive
   }
