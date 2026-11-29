@@ -16,6 +16,7 @@ import { previousRunCrashedMessage, startupFailureMessage } from './startupMessa
 import { IpcRegistrar } from './IpcRegistrar';
 import { SenderGuard } from './SenderGuard';
 import { AppDirs, FileActions } from './FileActions';
+import { PreviewFolder } from './PreviewFolder';
 
 /** Electron shell: window lifecycle + wiring. Business logic lives in services, never here. */
 class Application {
@@ -25,6 +26,7 @@ class Application {
   private router!: IpcRouter;
   private files!: FileActions;
   private marker!: RunMarker;
+  private readonly previews = new PreviewFolder();   // preview PDFs hold customer data: cleared at start and quit (#149)
 
   start(): void {
     const dataHome = userDataOverride(app.getPath('appData'), app.commandLine.hasSwitch('user-data-dir'));
@@ -44,7 +46,8 @@ class Application {
     const crashed = this.marker.begin();
     if (crashed) this.logger.warn('previous run did not exit cleanly (crash, power cut or forced close)');
     this.logger.info('app started', { packaged: app.isPackaged, electron: process.versions.electron, node: process.versions.node, platform: process.platform });
-    app.on('before-quit', () => { this.logger.info('app quit'); this.logger.flush(); this.marker.end(); });
+    this.previews.clear();
+    app.on('before-quit', () => { this.logger.info('app quit'); this.logger.flush(); this.marker.end(); this.previews.clear(); });
     process.on('uncaughtException', e => this.logger.error('uncaught exception', e));
     process.on('unhandledRejection', e => this.logger.error('unhandled rejection', e));
 
@@ -61,7 +64,7 @@ class Application {
       isExistingInstall: existingInstall,
     });
     this.router = new IpcRouter(this.container.ipcServices, IPC_ALLOWLIST, this.logger);
-    this.files = new FileActions(dirs, this.container.settingsService, this.container.backupService, this.container.diagnosticsService);
+    this.files = new FileActions(dirs, this.container.settingsService, this.container.backupService, this.container.diagnosticsService, this.previews);
     this.registerIpc();
     Menu.setApplicationMenu(null);
     this.createWindow();
