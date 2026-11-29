@@ -1,5 +1,6 @@
 [
   "tests/changelogText.test.ts",
+  "tests/checkAuthors.test.ts",
   "tests/releaseGate.test.ts",
   "tests/releasePrepare.test.ts",
   "tests/releaseRollback.test.ts",
