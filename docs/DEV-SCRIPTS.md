@@ -8,6 +8,7 @@ Small bash scripts for steps that are repeated on every ticket. They print short
 | `scripts/dev/open-pr.sh` | Pushes the current branch, opens the PR into `dev`, appends `Closes #N` and the footer if missing, switches the ticket label `claude` -> `user`. Refuses on `master`/`main`/`dev` or with uncommitted changes. | `scripts/dev/open-pr.sh 62 "Title" body.md` |
 | `scripts/dev/pr-status.sh` | One line per PR from GitHub: state, mergeable state, each check's result. Default: all open PRs into `dev`. | `scripts/dev/pr-status.sh 54 47` |
 | `scripts/dev/sync-branch.sh` | Merges `origin/dev` into the current branch; on conflict lists the files and blocks. Refuses on `master`/`main`/`dev`. | `scripts/dev/sync-branch.sh` |
+| `scripts/dev/sync-after-release.sh` | After a release is merged: branch `<ticket#>-sync-master-into-dev` from `dev` that records `master` as merged, keeps dev's code, and takes only the version, `CHANGELOG.md` and `.release-base` from `master`. Never conflicts. Then use `open-pr.sh`. | `scripts/dev/sync-after-release.sh 93` |
 | `scripts/dev/check-all.sh` | typecheck, unit tests, `npm audit`, action pins, build, real-app e2e; one line per step, tail of any failure. `--no-e2e` skips the e2e. | `scripts/dev/check-all.sh --no-e2e` |
 
 Tested by `tests/devScripts.test.ts` (static rules). Not covered by CI: the scripts' live GitHub calls and the e2e step on Windows.
