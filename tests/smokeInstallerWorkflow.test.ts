@@ -24,6 +24,10 @@ describe('smoke-installer workflow (#48)', () => {
     expect(wf).toMatch(/TAG_INPUT: \$\{\{ inputs\.tag \}\}/);
     expect(wf).toContain("'^v\\d+\\.\\d+\\.\\d+$'");
   });
+  it('W5 finds both the old and the renamed (#111) installer and app names', () => {
+    expect(wf).toContain('Quote.ED-Setup-'); expect(wf).toContain('LeatherQuotingSystem-Setup-');
+    expect(wf).toContain("'Quote.ED.exe'"); expect(wf).toContain("'Leather Quoting System.exe'");
+  });
   it('W4 fresh Windows machine, silent install, tests the installed app, report always kept', () => {
     expect(wf).toContain('runs-on: windows-latest');
     expect(wf).toMatch(/'\/S'/); expect(wf).toContain('/D=');
