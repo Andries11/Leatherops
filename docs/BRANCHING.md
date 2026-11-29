@@ -99,6 +99,8 @@ open it into `master` and **Squash and merge**, and the Release workflow tags `v
 `dev` is not changed, so it still contains the bad change: fix it there with its own ticket and PR.
 If later versions changed the same code, a clean revert may be impossible: the workflow stops and pushes nothing. Then fix it forward on `dev` and release again.
 
+**Why the rollback script takes four files from `master` instead of reverting them (#125).** `CHANGELOG.md`, `package.json`, `package-lock.json` and `.release-base` change in EVERY release, so reverting the bad version's copy of them would always conflict and, worse, would set the version and changelog BACK to older values. The script therefore keeps `master`'s current copy of those four files (so later versions' changelog entries and the latest version number stay) and only reverts real source files; it then bumps the version to the new number and adds one changelog line ("Reverted vX"). This is safe because these four files hold bookkeeping only, never behaviour. The one thing it does not undo is the bad version's own changelog entry: that entry stays as history on purpose. If a revert touches any other file in conflict, the script stops and pushes nothing. `.release-base` keeps pointing at the last released `dev` commit, so the next normal release still lists only what is new. Pinned by `tests/releaseRollback.test.ts` (F6) and `tests/rollbackBookkeepingDocs.test.ts`.
+
 History and tags are never deleted, so you can always go back to any version.
 
 ## One-time GitHub settings (cannot be set from code)
