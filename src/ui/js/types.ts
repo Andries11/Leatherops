@@ -28,4 +28,6 @@ export interface WhatsNew { fromVersion: string | null; toVersion: string; entri
 
 /** One row of the diagnostics viewer (already free of personal data). */
 export interface LogRow { t: string; level: string; message: string; detail: string }
+/** Disk use shown on the Diagnostics screen (sizes and plain warnings only). */
+export interface StorageSummary { databaseBytes: number; logsBytes: number; backupsBytes: number | null; warnings: string[] }
 export interface LogSummary { files: number; bytes: number; errors: number; lastErrorAt: string | null }

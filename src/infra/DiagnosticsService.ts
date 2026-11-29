@@ -2,6 +2,7 @@ import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { ValidationError } from '../domain/errors';
 import { Logger } from './Logger';
 import { redactText } from './LogRedactor';
+import type { StorageSummary } from './StorageReport';
 
 export type DiagEventType = 'nav' | 'action' | 'error';
 /** One row for the log viewer. Already redacted. */
@@ -26,8 +27,16 @@ export class DiagnosticsService {
    * @param logger the app logger whose files are read
    * @param systemInfo gives versions, disk and database facts for the bundle (no row contents)
    * @param now clock in milliseconds, replaceable in tests
+   * @param measureStorage measures the database, log folder and Backups folder (ticket #165); omit in tests that need none
    */
-  constructor(private readonly logger: Logger, private readonly systemInfo: () => object = () => ({}), private readonly now: () => number = Date.now) {}
+  constructor(private readonly logger: Logger, private readonly systemInfo: () => object = () => ({}), private readonly now: () => number = Date.now,
+    private readonly measureStorage: () => StorageSummary = () => ({ databaseBytes: 0, logsBytes: 0, backupsBytes: null, warnings: [] })) {}
+
+  /**
+   * How much disk the database, the logs and the Backups folder use, with warnings above the limits (ticket #165).
+   * @returns sizes in bytes and plain-language warnings
+   */
+  storage(): StorageSummary { return this.measureStorage(); }
 
   /**
    * Records one thing the user did on screen. Called by the screen through the allowlisted IPC call.

@@ -1,5 +1,5 @@
 import { ApiClient } from './ApiClient.js';
-import type { LogRow, LogSummary, Customer, Dashboard, Invoice, Material, Product, ProductMaterial, Quote, Settings, Totals, UpdateStatus, WhatsNew } from '../types.js';
+import type { LogRow, LogSummary, StorageSummary, Customer, Dashboard, Invoice, Material, Product, ProductMaterial, Quote, Settings, Totals, UpdateStatus, WhatsNew } from '../types.js';
 
 export type QuoteInputDto = {
   customerId: number | null; quoteDate: string; expiryDate: string | null; subject: string; productionValue: string; productionUnit: string;
@@ -62,6 +62,7 @@ export class Services {
   diagnostics = {
     recent: (o: { level?: string; search?: string; limit?: number } = {}) => this.c<LogRow[]>('DiagnosticsService', 'recent', o),
     summary: () => this.c<LogSummary>('DiagnosticsService', 'summary'),
+    storage: () => this.c<StorageSummary>('DiagnosticsService', 'storage'),
     clear: () => this.c<void>('DiagnosticsService', 'clear'),
   };
   whatsNew = {
