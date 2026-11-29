@@ -38,3 +38,13 @@
 - Consequence to be aware of: anyone who can use the Windows account or copy these files can read customer and banking details. The spec has no login by design.
 - Optional, not required and not part of the app: turning on Windows disk encryption (BitLocker / Device Encryption) on the workshop PC is free and does not change how backups work.
 - Do not add database or backup encryption, passwords on backups, or key management without the owner asking for it.
+
+## Quote to invoice: allowed from ACCEPTED, IN_PRODUCTION and COMPLETED (ticket #4, owner decision)
+- The spec (4.6) says "only from an accepted quote", but accepted quotes move on to In production and Completed before they are invoiced. The owner confirmed:
+  conversion stays allowed from **ACCEPTED, IN_PRODUCTION and COMPLETED**, because staff invoice once the work is done. The spec wording is loose, not the code.
+- Pinned by `tests/invoiceConversionDecision.test.ts` (`INVOICEABLE_QUOTE_STATUSES` in `src/domain/StatusRules.ts`). Do not restrict it without the owner asking.
+
+## After an update the shortcut is briefly missing (ticket #87, owner decision: accept)
+- With install-on-quit the installer finishes AFTER the app closes, and the shortcut is briefly recreated, so reopening the app within a few seconds can fail
+  (hypothesis from the first real update, not proven with a process monitor). Accepted as is. Every release's "What's new for you" notes carry the line
+  "After an update, wait a few seconds before opening the app again" (see `docs/BRANCHING.md`); the user guide already says it.
