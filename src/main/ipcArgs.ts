@@ -4,17 +4,38 @@ const MAX_ARGS = 8;
 const MAX_TEXT = 100_000;
 const MAX_DEPTH = 6;
 
+/** What one argument position accepts. `opt*` kinds also accept undefined or null. */
+type Kind = 'id' | 'text' | 'optText' | 'optFlag' | 'object' | 'optObject' | 'list' | 'any';
+const TEXT_MAX = 200;      // search boxes
+const STATUS_MAX = 40;     // status names and payment amounts
+const LIST_MAX = 200;
+
 /**
- * Which argument positions must be a record id (a positive whole number), per allowlisted method. Services still validate their own input;
- * this is a second, central wall (ticket #76). Keep in step with ipcAllowlist.ts (tests/ipcArgs.test.ts checks it).
+ * The argument rule of EVERY allowlisted method, reviewed one by one (ticket #120). Position n of the call must satisfy kind n; extra arguments are refused.
+ * `text` limits: search text 200 characters, status/amount 40 (see TEXT_LIMITS). A new allowlisted method must be added here
+ * (tests/ipcArgRules.test.ts fails otherwise). Services still validate their own business rules.
  */
-export const ID_ARGS: Readonly<Record<string, readonly number[]>> = {
-  'CustomerService.update': [0], 'CustomerService.deactivate': [0], 'CustomerService.reactivate': [0], 'CustomerService.history': [0],
-  'ProductService.update': [0], 'ProductService.deactivate': [0], 'ProductService.reactivate': [0], 'ProductService.getMaterials': [0], 'ProductService.setMaterials': [0],
-  'MaterialService.update': [0], 'MaterialService.deactivate': [0], 'MaterialService.reactivate': [0],
-  'QuoteService.updateDraft': [0], 'QuoteService.issue': [0], 'QuoteService.changeStatus': [0], 'QuoteService.get': [0],
-  'InvoiceService.convertFromQuote': [0], 'InvoiceService.get': [0], 'InvoiceService.changeStatus': [0], 'InvoiceService.recordPayment': [0],
+export const ARG_RULES: Readonly<Record<string, readonly Kind[]>> = {
+  'SettingsService.load': [], 'SettingsService.update': ['object'],
+  'CustomerService.search': ['optText', 'optFlag'], 'CustomerService.create': ['object'], 'CustomerService.update': ['id', 'object'],
+  'CustomerService.deactivate': ['id'], 'CustomerService.reactivate': ['id'], 'CustomerService.history': ['id'],
+  'ProductService.search': ['optText', 'optFlag'], 'ProductService.create': ['object'], 'ProductService.update': ['id', 'object'],
+  'ProductService.deactivate': ['id'], 'ProductService.reactivate': ['id'], 'ProductService.getMaterials': ['id'], 'ProductService.setMaterials': ['id', 'list'],
+  'MaterialService.search': ['optText', 'optFlag'], 'MaterialService.create': ['object'], 'MaterialService.update': ['id', 'object'],
+  'MaterialService.deactivate': ['id'], 'MaterialService.reactivate': ['id'],
+  'QuoteService.calculate': ['object'], 'QuoteService.createDraft': ['object'], 'QuoteService.updateDraft': ['id', 'object'], 'QuoteService.issue': ['id'],
+  'QuoteService.changeStatus': ['id', 'text'], 'QuoteService.get': ['id'], 'QuoteService.search': ['optText', 'optText'],
+  'InvoiceService.convertFromQuote': ['id'], 'InvoiceService.get': ['id'], 'InvoiceService.search': ['optText', 'optText'],
+  'InvoiceService.changeStatus': ['id', 'text'], 'InvoiceService.recordPayment': ['id', 'text'],
+  'DashboardService.load': [],
+  'UpdateService.status': [], 'UpdateService.checkNow': [], 'UpdateService.setEnabled': ['any'],      // setEnabled validates its own boolean ("Invalid setting.")
+  'WhatsNewService.pending': [], 'WhatsNewService.acknowledge': [],
+  'DiagnosticsService.recordEvent': ['any'], 'DiagnosticsService.recent': ['optObject'], 'DiagnosticsService.summary': [], 'DiagnosticsService.clear': [],
 };
+
+/** Record-id positions derived from the rules (kept for the older tests). */
+export const ID_ARGS: Readonly<Record<string, readonly number[]>> = Object.fromEntries(
+  Object.entries(ARG_RULES).filter(([, k]) => k.includes('id')).map(([key, k]) => [key, k.flatMap((x, i) => (x === 'id' ? [i] : []))]));
 
 /**
  * Checks that one value is plain data: text, a finite number, true/false, null, or a plain object/array that is not too deep.
@@ -43,8 +64,23 @@ function plain(v: unknown, depth = 0): boolean {
  */
 export function checkArgs(service: string, method: string, args: readonly unknown[]): void {
   if (args.length > MAX_ARGS || !args.every(a => plain(a))) throw new ValidationError('Bad request.');
-  for (const i of ID_ARGS[`${service}.${method}`] ?? []) {
-    const id = args[i];
-    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) throw new ValidationError('Bad request.');
-  }
+  const rule = ARG_RULES[`${service}.${method}`];
+  if (!rule) return;                                                       // not allowlisted: the router refuses it anyway
+  if (args.length > rule.length) throw new ValidationError('Bad request.');
+  rule.forEach((kind, i) => {
+    const v = args[i];
+    const none = v === undefined || v === null;
+    const isObject = typeof v === 'object' && v !== null && !Array.isArray(v);
+    const text = (max: number) => typeof v === 'string' && v.length <= max;
+    const ok =
+      kind === 'any' ? true :
+      kind === 'id' ? typeof v === 'number' && Number.isSafeInteger(v) && v >= 1 :
+      kind === 'text' ? text(STATUS_MAX) :
+      kind === 'optText' ? none || text(service.endsWith('Service') && method === 'search' && i === 0 ? TEXT_MAX : STATUS_MAX) :
+      kind === 'optFlag' ? none || typeof v === 'boolean' :
+      kind === 'object' ? isObject :
+      kind === 'optObject' ? none || isObject :
+      Array.isArray(v) && v.length <= LIST_MAX;
+    if (!ok) throw new ValidationError('Bad request.');
+  });
 }
