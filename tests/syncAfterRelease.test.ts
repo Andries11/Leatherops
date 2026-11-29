@@ -26,7 +26,9 @@ describe('sync-after-release.sh (#95)', () => {
     put('.release-base', 'abc\n'); put('code.txt', 'squashed copy\n'); git(work, 'add', '-A'); git(work, 'commit', '-qm', 'Release v0.4.0'); git(work, 'push', '-q', 'origin', 'master');
     git(work, 'checkout', '-q', 'dev');
 
-    execFileSync('bash', [script, '95'], { cwd: work, encoding: 'utf8' });
+    // CI machines have no git identity configured (the real Windows run said "Committer identity unknown"), so the test supplies one.
+    const who = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+    execFileSync('bash', [script, '95'], { cwd: work, encoding: 'utf8', env: { ...process.env, ...who } });
 
     const read = (f: string) => readFileSync(join(work, f), 'utf8');
     expect(git(work, 'branch', '--show-current')).toBe('95-sync-master-into-dev');
