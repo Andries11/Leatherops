@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { commitFile, git, makeRepo, remoteRefs, run, script, squashMerge } from './releaseFlowHelpers';
+import { commitFile, git, makeRepo, remoteRefs, script, squashMerge } from './releaseFlowHelpers';
 
 // OWNER-APPROVED EXCEPTION to the "do not raise timeouts" testing rule (PR #22, option 1): these tests run the real release scripts, which spawn many
 // git/bash processes (slow on the Windows runner). Raised for THIS FILE ONLY, as in the other release-script test files.
