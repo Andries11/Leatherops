@@ -2,7 +2,7 @@
 // Die program self is in Engels, so die name van knoppies en blokkies word in Engels tussen aanhalingstekens gelaat.
 export default {
   lang: 'af',
-  title: 'Leather Quoting System Gebruikersgids',
+  title: 'Quote.ED Gebruikersgids',
   subtitle: 'Wat elke bladsy en knoppie doen',
   sampleNote: 'Die prente wys versonne voorbeelddata, nie regte kliënte nie.',
   versionLabel: 'Programweergawe',

@@ -1,0 +1,62 @@
+// Ticket #111, owner: "App Icon and app name is Quote.ED". Requirements:
+//   N1 Everything the user SEES says "Quote.ED": window/page titles, the sidebar brand, start-up dialogs, installer product name, installer file name, user guide titles.
+//   N2 Existing data stays where it is: Electron derives the data folder from the product name, so it is PINNED to the old folder name
+//      ("Leather Quoting System") - otherwise an update would make an existing install look empty. A command-line --user-data-dir (tests) still wins.
+//   N3 Backups, exports and diagnostics file names and folders are NOT renamed (existing backups and habits keep working).
+//   N4 No user-visible leftover of the old name outside the one constant that pins the data folder.
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { APP_NAME, LEGACY_DATA_FOLDER, userDataOverride } from '../src/main/appIdentity';
+import { startupFailureMessage, previousRunCrashedMessage } from '../src/main/startupMessage';
+
+const read = (p: string) => readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+const pkg = JSON.parse(read('package.json'));
+
+describe('N1 the name users see', () => {
+  it('is Quote.ED in the app, the installer and the guide', () => {
+    expect(APP_NAME).toBe('Quote.ED');
+    expect(pkg.build.productName).toBe('Quote.ED');
+    expect(pkg.build.nsis.artifactName).toBe('Quote.ED-Setup-${version}.${ext}');
+    expect(read('src/ui/html/index.html')).toContain('<title>Quote.ED</title>');
+    expect(read('src/ui/html/index.html')).toMatch(/<div class="brand">Quote\.ED<\/div>/);
+    expect(read('src/ui/js/core/Router.ts')).toContain('· Quote.ED`');
+    expect(read('scripts/guide/text.en.mjs')).toContain("title: 'Quote.ED User Guide'");
+    expect(read('scripts/guide/text.af.mjs')).toContain("title: 'Quote.ED Gebruikersgids'");
+    expect(previousRunCrashedMessage().title).toBe('Quote.ED');
+    expect(read('src/main/main.ts')).toContain("'Quote.ED could not start'");
+  });
+  it('start-up message text does not name the old product', () => {
+    expect(startupFailureMessage(new Error('x'))).not.toMatch(/Leather Quoting System/);
+  });
+});
+
+describe('N2 the data folder does not move', () => {
+  it('is pinned to the old folder name under AppData, unless --user-data-dir is given', () => {
+    expect(LEGACY_DATA_FOLDER).toBe('Leather Quoting System');
+    expect(userDataOverride(join('C:', 'AppData', 'Roaming'), false)).toBe(join('C:', 'AppData', 'Roaming', 'Leather Quoting System'));
+    expect(userDataOverride(join('C:', 'AppData', 'Roaming'), true)).toBeNull();
+  });
+  it('main.ts applies it before the app starts using the data folder', () => {
+    const main = read('src/main/main.ts');
+    expect(main).toMatch(/userDataOverride\(app\.getPath\('appData'\), app\.commandLine\.hasSwitch\('user-data-dir'\)\)/);
+    expect(main.indexOf("setPath('userData'")).toBeGreaterThan(-1);
+    expect(main.indexOf("setPath('userData'")).toBeLessThan(main.indexOf('requestSingleInstanceLock'));
+  });
+});
+
+describe('N3 file names and folders are unchanged', () => {
+  it('backup, export and diagnostics names keep their prefixes and folders', () => {
+    expect(read('src/main/backupName.ts')).toContain('LeatherQuoting-backup-');
+    expect(read('src/infra/DiagnosticsService.ts')).toContain('LeatherQuoting-diagnostics-');
+    expect(read('src/main/main.ts')).toContain("'Leather Quoting', 'Exports'");
+    expect(read('src/main/main.ts')).toContain("'Leather Quoting', 'Backups'");
+  });
+});
+
+describe('N4 no visible leftovers of the old name', () => {
+  it.each(['src/ui/html/index.html', 'src/ui/js/core/Router.ts', 'src/main/startupMessage.ts', 'src/main/windowTitle.ts', 'scripts/guide/text.en.mjs', 'scripts/guide/text.af.mjs', 'scripts/guide/build-pdf.mjs', 'README.md'])('%s', f => {
+    const text = read(f).split('\n').filter(l => !/%APPDATA%|Leather Quoting System\\|legacy|LEGACY|old folder/i.test(l)).join('\n');
+    expect(text).not.toContain('Leather Quoting System');
+  });
+});

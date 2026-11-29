@@ -1,7 +1,7 @@
 // English text of the user guide. The marks[] of each figure are in the SAME ORDER as the numbered marks in figures.mjs.
 export default {
   lang: 'en',
-  title: 'Leather Quoting System User Guide',
+  title: 'Quote.ED User Guide',
   subtitle: 'What every page and button does',
   sampleNote: 'The pictures show made-up sample data, not real customers.',
   versionLabel: 'App version',

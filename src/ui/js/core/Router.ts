@@ -38,7 +38,7 @@ export class Router {
       this.outlet.replaceChildren(container);
       this.onNavigate(r.nav);
       Tracker.send('nav', r.nav);
-      document.title = `${view.title} · Leather Quoting System`;
+      document.title = `${view.title} · Quote.ED`;
       this.outlet.scrollTop = 0;
       this.outlet.focus();
       return;

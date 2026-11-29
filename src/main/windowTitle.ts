@@ -1,7 +1,8 @@
-export const APP_NAME = 'Leather Quoting System';
+import { APP_NAME } from './appIdentity';
+export { APP_NAME };
 
 /**
- * The text for the window's title bar: the page's own title (for example "Quotes · Leather Quoting System")
+ * The text for the window's title bar: the page's own title (for example "Quotes · Quote.ED")
  * with the app version placed right after the app name. Kept free of Electron so it can be tested on its own.
  */
 export function windowTitle(version: string, pageTitle: string = APP_NAME): string {

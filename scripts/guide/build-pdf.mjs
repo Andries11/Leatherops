@@ -140,7 +140,7 @@ function figurePage(doc, t, fig, text) {
 }
 
 function build(t, outFile) {
-  const doc = new PDFDocument({ size: 'A4', margin: M, bufferPages: true, autoFirstPage: false, info: { Title: t.title, Author: 'Leather Quoting System', Subject: t.subtitle } });
+  const doc = new PDFDocument({ size: 'A4', margin: M, bufferPages: true, autoFirstPage: false, info: { Title: t.title, Author: 'Quote.ED', Subject: t.subtitle } });
   doc.pipe(createWriteStream(outFile));
   cover(doc, t); howToRead(doc, t); quickStart(doc, t); statuses(doc, t);
   for (const fig of FIGURES) figurePage(doc, t, fig, t.figures[fig.id]);
