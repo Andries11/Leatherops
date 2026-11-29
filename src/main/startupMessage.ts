@@ -12,7 +12,7 @@ export function startupFailureMessage(e: unknown): string {
  */
 export function previousRunCrashedMessage(): { title: string; message: string; detail: string } {
   return {
-    title: 'Leather Quoting System',
+    title: 'Quote.ED',
     message: 'The app did not close properly last time.',
     detail: 'Your quotes and customers are safe. If something went wrong, open Settings, then Diagnostics, and choose "Save diagnostics file", then send that file to your developer.',
   };

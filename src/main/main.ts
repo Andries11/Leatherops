@@ -11,6 +11,7 @@ import type { UpdaterPort } from './UpdateService';
 import { IpcRouter } from './IpcRouter';
 import { IPC_ALLOWLIST } from './ipcAllowlist';
 import { windowTitle } from './windowTitle';
+import { userDataOverride } from './appIdentity';
 import { previousRunCrashedMessage, startupFailureMessage } from './startupMessage';
 import { IpcRegistrar } from './IpcRegistrar';
 import { SenderGuard } from './SenderGuard';
@@ -26,6 +27,8 @@ class Application {
   private marker!: RunMarker;
 
   start(): void {
+    const dataHome = userDataOverride(app.getPath('appData'), app.commandLine.hasSwitch('user-data-dir'));
+    if (dataHome) app.setPath('userData', dataHome);   // keep existing data where it is after the rename (#111)
     if (!app.requestSingleInstanceLock()) { app.quit(); return; }
     app.on('second-instance', () => { if (this.win) { if (this.win.isMinimized()) this.win.restore(); this.win.focus(); } });
     app.whenReady().then(() => this.boot()).catch(e => this.fatal(e));
@@ -106,7 +109,7 @@ class Application {
 
   private fatal(e: unknown): void {
     this.logger?.error('startup failed', e);
-    dialog.showErrorBox('Leather Quoting System could not start', startupFailureMessage(e));
+    dialog.showErrorBox('Quote.ED could not start', startupFailureMessage(e));
     app.quit();
   }
 }

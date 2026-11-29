@@ -38,7 +38,7 @@ You need Node 26 and the project (`npm ci`). Playwright drives the app's own bro
 ```bash
 npm run build
 npm run smoke                                  # the app built from this checkout (on Linux: xvfb-run -a npm run smoke)
-npm run smoke -- --exe "C:\path\to\Leather Quoting System.exe"                  # an installed app
+npm run smoke -- --exe "C:\path\to\Quote.ED.exe"                  # an installed app
 npm run smoke -- --exe <new.exe> --upgrade-from <old.exe>                       # also run S14
 npm run smoke -- --only S05,S06                # just some scenarios
 ```
