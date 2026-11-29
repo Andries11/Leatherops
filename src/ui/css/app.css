@@ -84,6 +84,8 @@ input, select, textarea { font: inherit; padding: 8px 10px; border: 1px solid #c
 .toast-ok { background: var(--green); } .toast-err { background: var(--red); }
 
 .updates .logo-row { align-items: center; }
+.whatsnew { max-height: 50vh; overflow-y: auto; padding-right: 8px; }   /* long updates scroll inside the window; title and Got it stay in view (#141) */
+.whatsnew:focus-visible { outline: 2px solid var(--accent, #7a4a1d); outline-offset: 2px; }
 .whatsnew h3 { margin: 14px 0 4px; font-size: 14px; }
 .whatsnew ul { margin: 0 0 6px; padding-left: 20px; }
 .whatsnew li { margin: 3px 0; }
