@@ -25,10 +25,15 @@ git merge-base --is-ancestor "$BAD_COMMIT" "$MASTER" || { echo "v$BAD is not on 
 ORIG="$(git rev-parse --abbrev-ref HEAD)"; [[ "$ORIG" != "HEAD" ]] || ORIG="$(git rev-parse HEAD)"
 cleanup() { git revert --abort 2>/dev/null || true; git reset -q --hard 2>/dev/null || true; git clean -fdq 2>/dev/null || true; git checkout -q "$ORIG" 2>/dev/null || true; git branch -D "$BRANCH" >/dev/null 2>&1 || true; }
 trap 'cleanup' ERR
+trap 'cleanup; exit 130' INT TERM HUP   # Ctrl-C and friends clean up too (#76)
 
 git checkout -q -b "$BRANCH" "$MASTER"
 # Version bookkeeping files change in EVERY release, so they would always conflict: keep master's copies and only fail on real source files.
-git revert --no-commit "$BAD_COMMIT" >/dev/null 2>&1 || true
+if ! REVERT_OUT="$(git revert --no-commit "$BAD_COMMIT" 2>&1)"; then
+  # A conflict leaves REVERT_HEAD behind and is handled below. Any other failure (for example a merge commit, which needs -m) must stop here,
+  # otherwise only the version bookkeeping would be committed as "Reverted vX" (#76).
+  [[ -f "$(git rev-parse --git-path REVERT_HEAD)" ]] || { echo "git revert failed for a reason that is not a conflict, so v$BAD could not be reverted: $REVERT_OUT"; false; }
+fi
 for f in CHANGELOG.md package.json package-lock.json .release-base; do git checkout -q "$MASTER" -- "$f" 2>/dev/null || true; done
 if [[ -n "$(git diff --name-only --diff-filter=U)" ]]; then
   echo "Reverting v$BAD conflicts with later changes in: $(git diff --name-only --diff-filter=U | tr '\n' ' ')"
@@ -41,7 +46,7 @@ npm version "$NEW" --no-git-tag-version --allow-same-version >/dev/null
 git add -A
 git commit -q -m "Release v$NEW" -m "Revert v$BAD (introduced an issue)."
 git push -q -u "$REMOTE" "$BRANCH"
-trap - ERR
+trap - ERR INT TERM HUP
 git checkout -q "$ORIG"
 
 echo

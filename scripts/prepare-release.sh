@@ -43,6 +43,7 @@ CHANGES="$("${LOG[@]}" | grep -v -E '^- (Release v|chore: (prepare release|sync)
 ORIG="$(git rev-parse --abbrev-ref HEAD)"; [[ "$ORIG" != "HEAD" ]] || ORIG="$(git rev-parse HEAD)"
 cleanup() { git reset -q --hard 2>/dev/null || true; git clean -fdq 2>/dev/null || true; git checkout -q "$ORIG" 2>/dev/null || true; git branch -D "$BRANCH" >/dev/null 2>&1 || true; }
 trap 'cleanup' ERR
+trap 'cleanup; exit 130' INT TERM HUP   # Ctrl-C and friends clean up too (#76)
 
 git checkout -q -b "$BRANCH" "$MASTER"
 git read-tree -u --reset "$DEV"                      # contents = dev's, whatever the two histories look like
@@ -63,7 +64,7 @@ bash scripts/check-release.sh
 git add -A
 git commit -q -m "Release v$VERSION" -m "$CHANGES"
 git push -q -u "$REMOTE" "$BRANCH"
-trap - ERR
+trap - ERR INT TERM HUP
 git checkout -q "$ORIG"
 
 echo
