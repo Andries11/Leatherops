@@ -48,3 +48,6 @@
 - With install-on-quit the installer finishes AFTER the app closes, and the shortcut is briefly recreated, so reopening the app within a few seconds can fail
   (hypothesis from the first real update, not proven with a process monitor). Accepted as is. Every release's "What's new for you" notes carry the line
   "After an update, wait a few seconds before opening the app again" (see `docs/BRANCHING.md`); the user guide already says it.
+
+## Switching updates off while a download is running (ticket #118, limit written down)
+electron-updater can only cancel a download that was started with its own `CancellationToken`. The app uses `autoDownload` (proven in the real v0.3.0 to v0.4.0 update), where that token is not ours, so a running download **cannot be cancelled**. What the app does instead (owner decision on #81): at the moment updates are switched off it clears `autoInstallOnAppQuit`, drops its own download state, and ignores every later updater event, so nothing is installed on quit and the screen stays "switched off". The bytes may still finish downloading in the background; they are never installed. Pinned at event level by `tests/updateDecisions.test.ts` and `tests/updateCancel.test.ts`. Not yet confirmed on a real newer version (untested).
