@@ -1,6 +1,7 @@
 import { Logger } from '../infra/Logger';
 import { NotFoundError, ValidationError } from '../domain/errors';
 import type { IpcResult } from '../shared/ipc';
+import { checkArgs } from './ipcArgs';
 
 const SLOW_CALL_MS = 500;
 
@@ -22,6 +23,7 @@ export class IpcRouter {
       const service = has(this.allowlist, serviceName) && this.allowlist[serviceName].includes(method) && has(this.services, serviceName) ? this.services[serviceName] : null;
       const fn = service ? IpcRouter.classMethod(service, method) : null;
       if (!service || !fn) throw new ValidationError('Unknown operation.');
+      checkArgs(serviceName, method, args);            // #76: central wall before any service runs
       const started = Date.now();
       const value = await fn.apply(service, args);
       const took = Date.now() - started;
