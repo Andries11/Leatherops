@@ -21,6 +21,9 @@ import { DashboardService } from '../services/DashboardService';
 import { UpdateService, UpdaterPort } from './UpdateService';
 import { WhatsNewService } from './WhatsNewService';
 import type { AppPreferences } from './AppPreferences';
+import { DiagnosticsService } from '../infra/DiagnosticsService';
+import { DiagnosticsRepository } from '../repositories/DiagnosticsRepository';
+import { systemFacts } from '../infra/systemFacts';
 
 /** Things that come from the running Electron app (version, updater, files next to the database). Passed in so tests can use fakes. */
 export interface PlatformServices {
@@ -53,6 +56,7 @@ export class AppContainer {
   readonly backupService: BackupService;
   readonly updateService?: UpdateService;
   readonly whatsNewService?: WhatsNewService;
+  readonly diagnosticsService: DiagnosticsService;
 
   constructor(readonly database: Database, readonly logger: Logger = new Logger(null), clock: Clock = new SystemClock(), platform?: PlatformServices) {
     const r = this.repositories = {
@@ -70,6 +74,8 @@ export class AppContainer {
     this.pdfService = new PdfService(r.quotes, r.invoices, r.customers, r.settings);
     this.dashboardService = new DashboardService(r.quotes, r.invoices);
     this.backupService = new BackupService(database, logger);
+    const counts = new DiagnosticsRepository(database);
+    this.diagnosticsService = new DiagnosticsService(logger, () => systemFacts({ version: platform?.appVersion ?? 'dev', isPackaged: platform?.isPackaged ?? false, dbFile: database.path, schemaVersion: database.schemaVersion, tableCounts: () => counts.tableCounts() }));
     if (platform) {
       this.updateService = new UpdateService(platform.updater, platform.preferences, logger, { currentVersion: platform.appVersion, isPackaged: platform.isPackaged });
       this.whatsNewService = new WhatsNewService(platform.preferences, platform.readChangelog, platform.appVersion, platform.isExistingInstall);
@@ -81,7 +87,7 @@ export class AppContainer {
     return {
       SettingsService: this.settingsService, CustomerService: this.customerService, ProductService: this.productService,
       MaterialService: this.materialService, QuoteService: this.quoteService, InvoiceService: this.invoiceService,
-      DashboardService: this.dashboardService,
+      DashboardService: this.dashboardService, DiagnosticsService: this.diagnosticsService,
       ...(this.updateService ? { UpdateService: this.updateService } : {}),
       ...(this.whatsNewService ? { WhatsNewService: this.whatsNewService } : {}),
     };

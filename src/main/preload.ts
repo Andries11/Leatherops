@@ -9,4 +9,6 @@ contextBridge.exposeInMainWorld('lq', {
   createBackup: () => ipcRenderer.invoke('lq:createBackup'),
   restoreBackup: () => ipcRenderer.invoke('lq:restoreBackup'),
   openDataFolder: () => ipcRenderer.invoke('lq:openDataFolder'),
+  exportDiagnostics: () => ipcRenderer.invoke('lq:exportDiagnostics'),
+  openLogFolder: () => ipcRenderer.invoke('lq:openLogFolder'),
 });

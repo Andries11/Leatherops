@@ -150,7 +150,8 @@ describe('R1/R4 every privileged handler rejects untrusted senders', () => {
     const logger = new Logger(null);
     const router = new IpcRouter(app.ipcServices, IPC_ALLOWLIST, logger);
     const files = { pickLogo: vi.fn(async () => ({ ok: true as const, value: null })), previewPdf: vi.fn(async () => ({ ok: true as const, value: 'p' })), savePdf: vi.fn(async () => ({ ok: true as const, value: null })),
-      createBackup: vi.fn(async () => ({ ok: true as const, value: null })), restoreBackup: vi.fn(async () => ({ ok: true as const, value: true })), openDataFolder: vi.fn(async () => ({ ok: true as const, value: 'd' })) };
+      createBackup: vi.fn(async () => ({ ok: true as const, value: null })), restoreBackup: vi.fn(async () => ({ ok: true as const, value: true })), openDataFolder: vi.fn(async () => ({ ok: true as const, value: 'd' })),
+      exportDiagnostics: vi.fn(async () => ({ ok: true as const, value: null })), openLogFolder: vi.fn(async () => ({ ok: true as const, value: 'l' })) };
     const pdf = { renderQuote: vi.fn(async () => ({ fileName: 'Quote-QT-000001.pdf', data: Buffer.from('%PDF-') })), renderInvoice: vi.fn(async () => ({ fileName: 'i.pdf', data: Buffer.from('%PDF-') })) };
     const handlers = new Map<string, (e: SenderEvent, ...a: unknown[]) => Promise<unknown>>();
     const guard = new SenderGuard(() => WINDOW_ID, INDEX);
@@ -162,6 +163,7 @@ describe('R1/R4 every privileged handler rejects untrusted senders', () => {
   const ARGS: Record<string, unknown[]> = {
     [CHANNELS.call]: ['CustomerService', 'create', [customerInput()]], [CHANNELS.pickLogo]: [], [CHANNELS.pdf]: ['quote', 1, 'save'],
     [CHANNELS.createBackup]: [], [CHANNELS.restoreBackup]: [], [CHANNELS.openDataFolder]: [],
+    [CHANNELS.exportDiagnostics]: [], [CHANNELS.openLogFolder]: [],   // #97
   };
 
   it('registers a handler for every channel in the shared contract', () => {
@@ -190,6 +192,8 @@ describe('R1/R4 every privileged handler rejects untrusted senders', () => {
     await handlers.get(CHANNELS.restoreBackup)!(ok); expect(files.restoreBackup).toHaveBeenCalled();
     await handlers.get(CHANNELS.pickLogo)!(ok); expect(files.pickLogo).toHaveBeenCalled();
     await handlers.get(CHANNELS.openDataFolder)!(ok); expect(files.openDataFolder).toHaveBeenCalled();
+    await handlers.get(CHANNELS.exportDiagnostics)!(ok); expect(files.exportDiagnostics).toHaveBeenCalled();
+    await handlers.get(CHANNELS.openLogFolder)!(ok); expect(files.openLogFolder).toHaveBeenCalled();
   });
 
   it('rejects a malformed PDF request even from a trusted sender', async () => {

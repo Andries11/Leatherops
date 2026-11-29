@@ -6,6 +6,8 @@ export const CHANNELS = {
   createBackup: 'lq:createBackup',
   restoreBackup: 'lq:restoreBackup',
   openDataFolder: 'lq:openDataFolder',
+  exportDiagnostics: 'lq:exportDiagnostics',
+  openLogFolder: 'lq:openLogFolder',
 } as const;
 
 export type IpcResult<T = unknown> = { ok: true; value: T } | { ok: false; message: string };

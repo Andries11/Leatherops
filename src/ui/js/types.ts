@@ -25,3 +25,7 @@ export interface Dashboard { quoteCounts: Record<string, number>; invoiceCounts:
 export interface UpdateStatus { state: string; enabled: boolean; currentVersion: string; availableVersion: string | null; progressPercent: number | null; message: string }
 export interface ChangelogEntry { version: string; date: string; changes: string[] }
 export interface WhatsNew { fromVersion: string | null; toVersion: string; entries: ChangelogEntry[] }
+
+/** One row of the diagnostics viewer (already free of personal data). */
+export interface LogRow { t: string; level: string; message: string; detail: string }
+export interface LogSummary { files: number; bytes: number; errors: number; lastErrorAt: string | null }

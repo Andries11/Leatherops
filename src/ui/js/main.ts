@@ -1,6 +1,7 @@
 import { ApiClient } from './core/ApiClient.js';
 import { Services } from './core/Services.js';
 import { Notifier } from './core/Notifier.js';
+import { Tracker } from './core/Tracker.js';
 import { Router } from './core/Router.js';
 import { h } from './core/dom.js';
 import { DashboardView } from './views/DashboardView.js';
@@ -25,6 +26,7 @@ class App {
     const router = new Router(document.getElementById('view')!, key => this.highlight(key));
     const ctx = { services: new Services(new ApiClient()), notify: new Notifier(document.getElementById('toasts')!), router };
     router.bind(ctx);
+    Tracker.watchErrors();
     router
       .add('/dashboard', 'dashboard', c => new DashboardView(c))
       .add('/quotes', 'quotes', c => new QuotesView(c))
