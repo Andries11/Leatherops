@@ -11,7 +11,7 @@ import type { UpdaterPort } from './UpdateService';
 import { IpcRouter } from './IpcRouter';
 import { IPC_ALLOWLIST } from './ipcAllowlist';
 import { windowTitle } from './windowTitle';
-import { startupFailureMessage } from './startupMessage';
+import { previousRunCrashedMessage, startupFailureMessage } from './startupMessage';
 import { IpcRegistrar } from './IpcRegistrar';
 import { SenderGuard } from './SenderGuard';
 import { AppDirs, FileActions } from './FileActions';
@@ -38,7 +38,8 @@ class Application {
     mkdirSync(data, { recursive: true });
     this.logger = new Logger(join(data, 'logs', 'app.log'), { version: app.getVersion() });
     this.marker = new RunMarker(join(data, 'logs', 'running.marker'));
-    if (this.marker.begin()) this.logger.warn('previous run did not exit cleanly (crash, power cut or forced close)');
+    const crashed = this.marker.begin();
+    if (crashed) this.logger.warn('previous run did not exit cleanly (crash, power cut or forced close)');
     this.logger.info('app started', { packaged: app.isPackaged, electron: process.versions.electron, node: process.versions.node, platform: process.platform });
     app.on('before-quit', () => { this.logger.info('app quit'); this.logger.flush(); this.marker.end(); });
     process.on('uncaughtException', e => this.logger.error('uncaught exception', e));
@@ -61,6 +62,7 @@ class Application {
     this.registerIpc();
     Menu.setApplicationMenu(null);
     this.createWindow();
+    if (crashed) { const m = previousRunCrashedMessage(); void dialog.showMessageBox({ type: 'info', buttons: ['OK'], title: m.title, message: m.message, detail: m.detail }).catch(() => undefined); }   // #99: never blocks start-up
     this.container.updateService?.start();                       // checks once if enabled; never blocks startup and never throws
   }
 
