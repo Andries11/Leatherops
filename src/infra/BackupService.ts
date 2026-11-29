@@ -63,6 +63,7 @@ export class BackupService {
     const safety = `${livePath}.before-restore.bak`;
     const incoming = `${livePath}.restoring`;
     await this.createBackup(safety);
+    this.checkSafetyCopy(safety);                         // BEFORE anything live is touched: the way back must itself be good (#116)
     this.db.close();
     try {
       copyFileSync(file, incoming);                       // same folder = same volume, so the rename below is a single step
@@ -97,11 +98,43 @@ export class BackupService {
     }
   }
 
-  /** Puts the pre-restore safety copy back as the live database and reopens it. */
+  /**
+   * Makes sure the safety copy taken before a restore is a good backup (intact, our tables, opens with our migrations) while the live database is still untouched.
+   * @param safety path of the safety copy
+   * @throws ValidationError "...nothing was changed" when it is not usable, so the restore stops before it starts
+   */
+  private checkSafetyCopy(safety: string): void {
+    try { this.validateBackup(safety); this.proveItOpens(safety); }
+    catch (e) {
+      this.logger.error('restore stopped: the safety copy of the current data is not usable', e);
+      throw new ValidationError('The app could not make a safe copy of your current data first, so nothing was changed.');
+    }
+  }
+
+  /**
+   * Puts the pre-restore safety copy back as the live database and reopens it. The copy is staged next to the live file and swapped in with one rename.
+   * Whatever goes wrong, one last attempt is made to reopen the live database; if that fails too the error says where the safety copy is.
+   * @param safety path of the safety copy
+   * @param livePath path of the live database file
+   * @throws ValidationError only when the live database cannot be reopened at all (the message names the safety copy)
+   */
   private putBack(safety: string, livePath: string): void {
-    this.db.close();
-    for (const ext of ['-wal', '-shm']) rmSync(livePath + ext, { force: true });
-    copyFileSync(safety, livePath);
-    this.db.open();
+    const staged = `${livePath}.putback`;
+    try {
+      this.db.close();
+      for (const ext of ['-wal', '-shm']) rmSync(livePath + ext, { force: true });
+      copyFileSync(safety, staged);
+      renameSync(staged, livePath);
+      this.db.open();
+    } catch (e) {
+      this.logger.error('putting the safety copy back failed, trying once more to reopen', e);
+      rmSync(staged, { force: true });
+      try { this.db.close(); this.db.open(); }
+      catch (again) {
+        this.logger.error('the live database could not be reopened', again);
+        throw new ValidationError(`The backup could not be restored and your data could not be reopened automatically. Your previous data is kept in the safety copy ${safety}. Please close the app and contact your developer.`);
+      }
+      throw new ValidationError('The backup could not be restored. Your previous data was reopened.');
+    }
   }
 }
