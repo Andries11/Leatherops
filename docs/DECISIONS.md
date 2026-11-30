@@ -38,3 +38,22 @@
 - Consequence to be aware of: anyone who can use the Windows account or copy these files can read customer and banking details. The spec has no login by design.
 - Optional, not required and not part of the app: turning on Windows disk encryption (BitLocker / Device Encryption) on the workshop PC is free and does not change how backups work.
 - Do not add database or backup encryption, passwords on backups, or key management without the owner asking for it.
+
+## Quote to invoice: allowed from ACCEPTED, IN_PRODUCTION and COMPLETED (ticket #4, owner decision)
+- The spec (4.6) says "only from an accepted quote", but accepted quotes move on to In production and Completed before they are invoiced. The owner confirmed:
+  conversion stays allowed from **ACCEPTED, IN_PRODUCTION and COMPLETED**, because staff invoice once the work is done. The spec wording is loose, not the code.
+- Pinned by `tests/invoiceConversionDecision.test.ts` (`INVOICEABLE_QUOTE_STATUSES` in `src/domain/StatusRules.ts`). Do not restrict it without the owner asking.
+
+## After an update the shortcut is briefly missing (ticket #87, owner decision: accept)
+- With install-on-quit the installer finishes AFTER the app closes, and the shortcut is briefly recreated, so reopening the app within a few seconds can fail
+  (hypothesis from the first real update, not proven with a process monitor). Accepted as is. Every release's "What's new for you" notes carry the line
+  "After an update, wait a few seconds before opening the app again" (see `docs/BRANCHING.md`); the user guide already says it.
+
+## Switching updates off while a download is running (ticket #118, limit written down)
+electron-updater can only cancel a download that was started with its own `CancellationToken`. The app uses `autoDownload` (proven in the real v0.3.0 to v0.4.0 update), where that token is not ours, so a running download **cannot be cancelled**. What the app does instead (owner decision on #81): at the moment updates are switched off it clears `autoInstallOnAppQuit`, drops its own download state, and ignores every later updater event, so nothing is installed on quit and the screen stays "switched off". The bytes may still finish downloading in the background; they are never installed. Pinned at event level by `tests/updateDecisions.test.ts` and `tests/updateCancel.test.ts`. Not yet confirmed on a real newer version (untested).
+
+## Preview PDFs in the temp folder (ticket #149)
+"Preview PDF" writes the quote or invoice to `<temp>/leather-quoting-preview` and opens it in the system PDF viewer. These files name customers and show addresses, so that folder is **cleared when the app starts and when it quits** (`src/main/PreviewFolder.ts`); only files inside the folder are ever deleted, and the class refuses any folder not named exactly `leather-quoting-preview`. **Files can remain until a later start:** if a deletion fails (a PDF viewer still has the file open on Windows) the other files are still deleted and the failed one is retried at the next start; and if the app does not quit normally (it is killed, the PC loses power, or a Windows shutdown skips the quit event) nothing is cleared at quit, only at the next start. If the folder itself is a link (symbolic link or junction) it is not cleared and no preview is written into it, so a link can never lead to deleting files elsewhere. Tests: `tests/previewFolder.test.ts`.
+
+## Size budgets (ticket #165, owner request: no bloat after release)
+`docs/bloat-budgets.json` holds the budgets: the installer (v0.4.0 was 125.6 MB; budget 140 MB), `src/` (baseline 278 KB; budget 350 KB), and the list of production dependencies, each with a reason (4 today). `scripts/check-sizes.mjs` checks them: `tests/bloatBudget.test.ts` on every test run, and the CI `package` job checks the real installer on every pull request. **Adding a production dependency, or raising a budget, is an owner decision** and must be made in a PR that changes that file and says why. Runtime limits (log files at most 5 files of 1 MB, warnings for a large database, log folder or Backups folder) are in the same file and shown on Settings > Diagnostics.

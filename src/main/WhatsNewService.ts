@@ -10,9 +10,10 @@ export interface WhatsNew { fromVersion: string | null; toVersion: string; entri
  */
 export class WhatsNewService {
   /**
-   * @param readChangelog the text of CHANGELOG.md, or null if unavailable
-   * @param isExistingInstall true if a database already existed before this start (so a missing recorded version means "upgraded from a
-   *        release that did not record versions", not "brand new install")
+   * @param prefs where the last seen version is kept
+   * @param readChangelog gives the text of CHANGELOG.md, or null
+   * @param currentVersion the version that is running
+   * @param isExistingInstall true if a database existed before this start
    */
   constructor(
     private readonly prefs: AppPreferences,
@@ -21,6 +22,10 @@ export class WhatsNewService {
     private readonly isExistingInstall: boolean,
   ) {}
 
+  /**
+   * What to tell the user on this start: every release since the last version they saw, or nothing.
+   * @returns the notice (from version, to version, entries newest first), or null when there is nothing to show
+   */
   pending(): WhatsNew | null {
     const last = this.prefs.get().lastSeenVersion;
     const current = this.currentVersion;
@@ -37,6 +42,12 @@ export class WhatsNewService {
   /** The user has seen the notice (or dismissed it): record this version so it is not shown again. */
   acknowledge(): void { this.prefs.update({ lastSeenVersion: this.currentVersion }); }
 
+  /**
+   * The change entries between two versions, in the friendly form.
+   * @param from the last version seen, or null for "everything up to `to`"
+   * @param to the running version
+   * @returns the entries, newest first; empty when the changelog is missing
+   */
   private entries(from: string | null, to: string): ChangelogEntry[] {
     let text: string | null = null;
     try { text = this.readChangelog(); } catch { text = null; }

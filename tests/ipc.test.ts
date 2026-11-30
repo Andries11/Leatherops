@@ -20,8 +20,10 @@ describe('IpcRouter', () => {
   });
   it('hides unexpected errors behind a safe message (spec §8)', async () => {
     const { router } = make();
-    // CustomerService.search is allowlisted; an object where text is expected crashes inside it (TypeError, not a ValidationError).
-    const r = await router.dispatch('CustomerService', 'search', [{}]);
+    // CHANGED in #120: the old trigger (an object where search text is expected) is now refused earlier by the central argument rule ("Bad request.").
+    // QuoteService.calculate with items that are not a list passes the central check (it only requires an object) and then crashes inside the
+    // service (TypeError, not a ValidationError): still the unexpected-error path this requirement (spec §8) is about.
+    const r = await router.dispatch('QuoteService', 'calculate', [{ items: 5 }]);
     expect(r).toEqual({ ok: false, message: 'Something went wrong. Your data is safe. Details were written to the log file.' });
   });
   it.each([

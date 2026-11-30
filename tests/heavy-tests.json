@@ -1,0 +1,12 @@
+[
+  "tests/changelogText.test.ts",
+  "tests/checkAuthors.test.ts",
+  "tests/releaseGate.test.ts",
+  "tests/releasePrepare.test.ts",
+  "tests/releaseRollback.test.ts",
+  "tests/releaseSafety.test.ts",
+  "tests/releaseTags.test.ts",
+  "tests/releaseWorkflow.test.ts",
+  "tests/runMarkerHardKill.test.ts",
+  "tests/syncAfterRelease.test.ts"
+]

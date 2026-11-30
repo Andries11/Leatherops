@@ -1,6 +1,7 @@
 import { ApiClient } from './core/ApiClient.js';
 import { Services } from './core/Services.js';
 import { Notifier } from './core/Notifier.js';
+import { Tracker } from './core/Tracker.js';
 import { Router } from './core/Router.js';
 import { h } from './core/dom.js';
 import { DashboardView } from './views/DashboardView.js';
@@ -14,6 +15,7 @@ import { InvoicesView } from './views/InvoicesView.js';
 import { InvoiceDetailView } from './views/InvoiceDetailView.js';
 import { SettingsView } from './views/SettingsView.js';
 import { BackupView } from './views/BackupView.js';
+import { HelpView } from './views/HelpView.js';
 import { WhatsNewPrompt } from './views/WhatsNewPrompt.js';
 
 /** UI composition root. No login: the first thing rendered is the Dashboard (spec §2.2). */
@@ -25,6 +27,7 @@ class App {
     const router = new Router(document.getElementById('view')!, key => this.highlight(key));
     const ctx = { services: new Services(new ApiClient()), notify: new Notifier(document.getElementById('toasts')!), router };
     router.bind(ctx);
+    Tracker.watchErrors();
     router
       .add('/dashboard', 'dashboard', c => new DashboardView(c))
       .add('/quotes', 'quotes', c => new QuotesView(c))
@@ -37,7 +40,8 @@ class App {
       .add('/products', 'products', c => new ProductsView(c))
       .add('/materials', 'materials', c => new MaterialsView(c))
       .add('/settings', 'settings', c => new SettingsView(c))
-      .add('/backup', 'backup', c => new BackupView(c));
+      .add('/backup', 'backup', c => new BackupView(c))
+      .add('/help', 'help', c => new HelpView(c));
     this.buildNav();
     router.start();
     void new WhatsNewPrompt(ctx).show();   // only appears on the first start after an update
@@ -45,7 +49,7 @@ class App {
 
   private buildNav(): void {
     const items: [string, string, string][] = [['dashboard', '/dashboard', 'Dashboard'], ['quotes', '/quotes', 'Quotes'], ['invoices', '/invoices', 'Invoices'], ['customers', '/customers', 'Customers'],
-      ['products', '/products', 'Products'], ['materials', '/materials', 'Materials'], ['settings', '/settings', 'Business settings'], ['backup', '/backup', 'Backup & restore']];
+      ['products', '/products', 'Products'], ['materials', '/materials', 'Materials'], ['settings', '/settings', 'Business settings'], ['backup', '/backup', 'Backup & restore'], ['help', '/help', 'Help']];
     for (const [key, path, label] of items) {
       const a = h('a', { href: `#${path}` }, label);
       this.links.set(key, a);

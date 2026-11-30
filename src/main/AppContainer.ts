@@ -21,6 +21,11 @@ import { DashboardService } from '../services/DashboardService';
 import { UpdateService, UpdaterPort } from './UpdateService';
 import { WhatsNewService } from './WhatsNewService';
 import type { AppPreferences } from './AppPreferences';
+import { DiagnosticsService } from '../infra/DiagnosticsService';
+import { DiagnosticsRepository } from '../repositories/DiagnosticsRepository';
+import { systemFacts } from '../infra/systemFacts';
+import { SensitiveTerms } from '../infra/SensitiveTerms';
+import { DEFAULT_LIMITS, StorageReport } from '../infra/StorageReport';
 
 /** Things that come from the running Electron app (version, updater, files next to the database). Passed in so tests can use fakes. */
 export interface PlatformServices {
@@ -31,6 +36,8 @@ export interface PlatformServices {
   readChangelog: () => string | null;
   /** true if a database already existed before this start */
   isExistingInstall: boolean;
+  /** the folder where backups are saved by default, so Diagnostics can show how big it has become (#165) */
+  backupsDir?: string;
 }
 
 /**
@@ -53,13 +60,23 @@ export class AppContainer {
   readonly backupService: BackupService;
   readonly updateService?: UpdateService;
   readonly whatsNewService?: WhatsNewService;
+  readonly diagnosticsService: DiagnosticsService;
 
+  /**
+   * Builds every repository and service around one database.
+   * @param database the open database
+   * @param logger where problems are logged (default: nothing is written)
+   * @param clock the time source (replaceable in tests)
+   * @param platform things that come from the running Electron app (updater, preferences, version); omit in tests that need none
+   */
   constructor(readonly database: Database, readonly logger: Logger = new Logger(null), clock: Clock = new SystemClock(), platform?: PlatformServices) {
     const r = this.repositories = {
       settings: new SettingsRepository(database), customers: new CustomerRepository(database), products: new ProductRepository(database),
       materials: new MaterialRepository(database), quotes: new QuoteRepository(database), invoices: new InvoiceRepository(database),
       sequences: new SequenceRepository(database),
     };
+    // Known customer names are masked wherever they appear in log text (#158); the list is re-read every 30 s.
+    logger.setTermMasker(new SensitiveTerms(() => r.customers.search('', true).flatMap(c => [c.name, c.companyName, c.email, c.phone])).mask);
     const calc = new QuoteCalculator();
     this.settingsService = new SettingsService(r.settings);
     this.customerService = new CustomerService(r.customers, r.quotes, r.invoices);
@@ -70,18 +87,24 @@ export class AppContainer {
     this.pdfService = new PdfService(r.quotes, r.invoices, r.customers, r.settings);
     this.dashboardService = new DashboardService(r.quotes, r.invoices);
     this.backupService = new BackupService(database, logger);
+    const counts = new DiagnosticsRepository(database);
+    const storage = new StorageReport({ databaseFile: database.path, logsDir: logger.folder ?? '', backupsDir: platform?.backupsDir ?? null }, DEFAULT_LIMITS);
+    this.diagnosticsService = new DiagnosticsService(logger, () => systemFacts({ version: platform?.appVersion ?? 'dev', isPackaged: platform?.isPackaged ?? false, dbFile: database.path, schemaVersion: database.schemaVersion, tableCounts: () => counts.tableCounts() }), Date.now, () => storage.measure());
     if (platform) {
       this.updateService = new UpdateService(platform.updater, platform.preferences, logger, { currentVersion: platform.appVersion, isPackaged: platform.isPackaged });
       this.whatsNewService = new WhatsNewService(platform.preferences, platform.readChangelog, platform.appVersion, platform.isExistingInstall);
     }
   }
 
-  /** Services callable from the UI over IPC. Anything not listed here is unreachable from the renderer. */
+  /**
+   * The services the screen may call through the IPC router (the allowlist decides which methods).
+   * @returns the services by name, with the update and what's-new services only when a platform was given
+   */
   get ipcServices(): Record<string, object> {
     return {
       SettingsService: this.settingsService, CustomerService: this.customerService, ProductService: this.productService,
       MaterialService: this.materialService, QuoteService: this.quoteService, InvoiceService: this.invoiceService,
-      DashboardService: this.dashboardService,
+      DashboardService: this.dashboardService, DiagnosticsService: this.diagnosticsService,
       ...(this.updateService ? { UpdateService: this.updateService } : {}),
       ...(this.whatsNewService ? { WhatsNewService: this.whatsNewService } : {}),
     };
