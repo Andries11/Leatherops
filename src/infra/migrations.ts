@@ -96,6 +96,59 @@ CREATE TABLE invoice_item (
 );
 `,
   },
+  {
+    version: 2,
+    name: 'database refuses unknown status and discount type values (ticket #175)',
+    // Triggers, not CHECK constraints: SQLite cannot add a CHECK to an existing table without rebuilding it, and a rebuild risks customer data.
+    // Triggers only look at NEW writes, so a row that already holds an odd value is kept as it is.
+    sql: `
+CREATE TRIGGER quote_status_insert BEFORE INSERT ON quote
+WHEN NEW.status NOT IN ('DRAFT','ISSUED','ACCEPTED','REJECTED','EXPIRED','IN_PRODUCTION','COMPLETED','INVOICED')
+BEGIN SELECT RAISE(ABORT, 'Unknown quote status'); END;
+CREATE TRIGGER quote_status_update BEFORE UPDATE OF status ON quote
+WHEN NEW.status NOT IN ('DRAFT','ISSUED','ACCEPTED','REJECTED','EXPIRED','IN_PRODUCTION','COMPLETED','INVOICED')
+BEGIN SELECT RAISE(ABORT, 'Unknown quote status'); END;
+CREATE TRIGGER invoice_status_insert BEFORE INSERT ON invoice
+WHEN NEW.status NOT IN ('DRAFT','ISSUED','PAID','PARTIALLY_PAID','OVERDUE','CANCELLED')
+BEGIN SELECT RAISE(ABORT, 'Unknown invoice status'); END;
+CREATE TRIGGER invoice_status_update BEFORE UPDATE OF status ON invoice
+WHEN NEW.status NOT IN ('DRAFT','ISSUED','PAID','PARTIALLY_PAID','OVERDUE','CANCELLED')
+BEGIN SELECT RAISE(ABORT, 'Unknown invoice status'); END;
+CREATE TRIGGER quote_discount_insert BEFORE INSERT ON quote
+WHEN NEW.discountType NOT IN ('NONE','FIXED','PERCENT')
+BEGIN SELECT RAISE(ABORT, 'Unknown discount type'); END;
+CREATE TRIGGER quote_discount_update BEFORE UPDATE OF discountType ON quote
+WHEN NEW.discountType NOT IN ('NONE','FIXED','PERCENT')
+BEGIN SELECT RAISE(ABORT, 'Unknown discount type'); END;
+CREATE TRIGGER invoice_discount_insert BEFORE INSERT ON invoice
+WHEN NEW.discountType NOT IN ('NONE','FIXED','PERCENT')
+BEGIN SELECT RAISE(ABORT, 'Unknown discount type'); END;
+CREATE TRIGGER invoice_discount_update BEFORE UPDATE OF discountType ON invoice
+WHEN NEW.discountType NOT IN ('NONE','FIXED','PERCENT')
+BEGIN SELECT RAISE(ABORT, 'Unknown discount type'); END;
+`,
+  },
+  {
+    version: 3,
+    name: 'indexes for the lookups by customer, quote and invoice (ticket #176)',
+    sql: `
+CREATE INDEX idx_quote_customer ON quote(customerId);
+CREATE INDEX idx_invoice_customer ON invoice(customerId);
+CREATE INDEX idx_quote_item_quote ON quote_item(quoteId, position);
+CREATE INDEX idx_invoice_item_invoice ON invoice_item(invoiceId, position);
+`,
+  },
+  {
+    version: 4,
+    name: 'one master list of production units (ticket #174)',
+    // Units already in use (including odd free-text ones) are copied into the list, so no old quote or product is left pointing at a unit that is not in it.
+    sql: `
+CREATE TABLE production_unit (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE);
+INSERT INTO production_unit (name) VALUES ('days'), ('weeks'), ('months');
+INSERT OR IGNORE INTO production_unit (name)
+  SELECT TRIM(unit) FROM (SELECT defaultProductionUnit AS unit FROM product UNION SELECT productionUnit AS unit FROM quote) WHERE TRIM(unit) <> '';
+`,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
